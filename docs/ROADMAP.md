@@ -14,17 +14,19 @@
 - [x] Keep BIOS Stage 1's 64-byte MBR partition-table region intact.
 - [x] Build UEFI IA32 and x86_64 PE/COFF applications.
 - [x] Enumerate UEFI Block I/O devices.
-- [x] Add a read-only MBR/GPT parser with primary GPT CRC checks.
+- [x] Add a read-only MBR/GPT parser with primary and backup GPT header CRC checks.
+- [x] Add bounded EBR logical-partition traversal, partition-overlap rejection and 512-byte/4-KiB logical-block bounds checks to the portable parser.
 - [x] Add BIOS QEMU and portable host regression tests.
 - [x] Connect UEFI Block I/O to partition and HFS+ discovery.
 - [x] Add a UEFI keyboard menu and LoadImage/StartImage call path.
-- [ ] Add extended/logical MBR partition support and broader physical BIOS validation.
+- [ ] Extend BIOS Stage 2 menu and chainloader to enumerate EBR logical partitions; current EBR support is in the portable UEFI/core parser only.
+- [ ] Perform broader physical BIOS validation.
 - [ ] Validate UEFI boot menu and Block I/O behavior on actual IA32 and x86_64 firmware.
 - [ ] Provide and validate the appropriate device path and loaded-image context for child EFI applications.
 - [ ] Test CPU fallback behavior on physical pre-386, 386, 486 and modern systems.
 - [ ] Perform memory-map, error-path, malformed-media and security testing on supported firmware.
 
-**Current evidence:** CI covers BIOS/QEMU and host regression paths plus EFI application builds. UEFI runtime/Block I/O behavior under OVMF remains under validation and must not be treated as a successful Apple loader handoff. No physical Intel Mac firmware compatibility or macOS boot is certified.
+**Current evidence:** GitHub Actions Run #32 passes the portable HFS+/partition tests, BIOS build and QEMU boot/primary-partition chainload tests, IA32 and x86_64 EFI builds, and a test-only x86_64 EFI application under OVMF/QEMU. The OVMF test verifies EFI entry and Block I/O enumeration, not the production interactive menu or Apple loader handoff. No real IA32 firmware, physical legacy BIOS, physical Intel Mac firmware or macOS boot is certified.
 
 **Exit criteria:** documented physical or firmware-emulator boot to the menu on each claimed BIOS/UEFI target, safe failure paths, and a reviewed handoff contract with reproducible test evidence.
 
@@ -39,16 +41,18 @@
 - [x] Connect UEFI Block I/O, partition parsing and HFS+ boot-file discovery.
 - [x] Add a UEFI LoadImage/StartImage launch path for a selected boot.efi buffer.
 - [x] Honor the catalog B-tree keyCompareType for ASCII case-folded HFS+ and binary HFSX path lookup.
-- [ ] Add extents-overflow B-tree traversal and complete Unicode normalization/case-folding behavior.
+- [x] Add bounded extents-overflow B-tree traversal for the CatalogFile and discovered boot.efi data fork, with synthetic overflow and multi-extent read tests.
+- [ ] Complete HFS+ Unicode normalization/collation and case-folding behavior.
 - [ ] Add HFS wrapper handling and robust journal policy; remain read-only.
-- [ ] Handle GPT backup headers and extended/logical MBR partitions.
+- [x] Validate GPT primary/backup header and entry-array CRCs, recover from a damaged primary header using the backup header, and detect EBR logical partitions in the portable parser.
+- [ ] Extend BIOS Stage 2 to list EBR logical partitions (separate from the UEFI/core parser).
 - [ ] Provide correct EFI device path and loaded-image context where required by Apple loaders.
 - [ ] Test OS X 10.4 Tiger, 10.5 Leopard, 10.6 Snow Leopard, 10.7 Lion, 10.8 Mountain Lion and 10.9 Mavericks separately.
 - [ ] Test installer and Recovery media as separate boot entries.
 - [ ] Test supported Intel Mac models and generic PC UEFI separately.
 - [ ] Record per-release CPU architecture, firmware, loader image type, handoff result and boot milestone.
 
-**Current limitation:** HFS+ tests use generated fixtures, not genuine Apple volumes. The UEFI app's LoadImage source is an in-memory buffer with a null device path; Apple boot.efi may need additional device-path and platform state. No 10.4–10.9 release has been handed off or booted by QBoot.
+**Current limitation:** HFS+ tests use generated fixtures, not genuine Apple volumes. Extents-overflow resolution is bounded to 64 extents per fork, and the ExtentsFile B-tree must itself be fully described inline. The UEFI app's LoadImage source is an in-memory buffer with a null device path; Apple boot.efi may need a volume device path, loaded-image device handle and platform state. No 10.4–10.9 release has been handed off or booted by QBoot.
 
 **Exit criteria:** each supported release must have a reproducible test record on stated hardware, including successful discovery, loader validation, EFI handoff and a defined OS boot milestone. A parser test or successful LoadImage call alone is insufficient.
 

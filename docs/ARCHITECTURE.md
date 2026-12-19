@@ -20,7 +20,7 @@ QBoot-Hackintosh is a boot manager. It discovers boot choices, presents selectio
 
 - IA32 and x86_64 are separate freestanding PE/COFF EFI applications.
 - The application enumerates Block I/O handles. The adapter reads logical blocks through an aligned bounded scratch buffer.
-- The portable partition parser validates a primary GPT header and the complete partition-entry-array CRC, or enumerates primary MBR entries. It recognizes Apple_HFS GPT GUIDs and legacy MBR type 0xAF.
+- The portable partition parser validates primary or backup GPT headers and the complete partition-entry-array CRC, rejects overlapping GPT/MBR ranges, or enumerates primary MBR and bounded EBR logical entries. It recognizes Apple_HFS GPT GUIDs and legacy MBR type 0xAF. Block sizes from 512 bytes through 4 KiB are handled using power-of-two shifts and bounded byte offsets.
 - Apple_HFS partition candidates are passed to the read-only HFS+ reader. The menu lists volumes where the expected CoreServices/boot.efi path is found.
 - Selecting a candidate reads the file data fork into an EFI pool and calls LoadImage followed by StartImage. If the image returns, QBoot reports the status and unloads the child image.
 - Current LoadImage uses a memory buffer and a null device path. Some Apple loaders may require a real volume device path, loaded-image device handle, Apple-specific variables or other firmware state. This is a prototype call path, not a verified Apple boot path.
@@ -30,7 +30,7 @@ QBoot-Hackintosh is a boot manager. It discovers boot choices, presents selectio
 
 ### Partition tables
 
-The partition module parses primary MBR entries and primary GPT tables through a read-only byte-range callback. GPT header CRC and the complete partition-entry-array CRC are checked before partitions are exposed. Apple_HFS GPT GUID and legacy MBR type 0xAF are recognized. Backup GPT recovery, extended MBR/logical partitions and partition-overlap checks are not implemented. The parser is connected to UEFI Block I/O but not to the BIOS path.
+The partition module parses primary MBR entries, EBR logical chains (types 0x05/0x0F/0x85) and GPT tables through a read-only byte-range callback. EBR traversal is bounded to 32 records and detects loops, invalid links, out-of-range entries and overlaps. GPT primary and backup headers and the complete entry-array CRC are checked; a valid backup table can recover discovery when the primary header is damaged. Overlapping partitions and zero unique GPT GUIDs are rejected. Logical block sizes from 512 bytes to 4 KiB are supported. This portable parser is connected to UEFI Block I/O, but BIOS Stage 2 still lists only primary MBR entries.
 
 ### HFS+ / HFSX
 

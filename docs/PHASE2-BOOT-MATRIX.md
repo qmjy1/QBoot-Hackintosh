@@ -25,7 +25,7 @@ This is an acceptance plan, not a statement that the current code supports those
 
 ## Implemented partition discovery
 
-The portable parser validates the primary GPT header checksum and full partition-entry-array checksum before exposing entries. It recognizes the Apple_HFS partition type GUID and legacy MBR type 0xAF. It is connected to UEFI Block I/O. Backup GPT recovery, extended/logical MBR partitions and BIOS integration remain future work.
+The portable parser validates primary or backup GPT header checksums and the full partition-entry-array checksum before exposing entries. If the primary GPT header is damaged, a valid backup header/table can be used. It recognizes the Apple_HFS partition type GUID and legacy MBR type 0xAF. It also follows bounded EBR chains for logical MBR partitions, rejects overlapping/out-of-range entries and handles 512-byte through 4-KiB logical blocks. It is connected to UEFI Block I/O; BIOS Stage 2 still lists primary MBR entries only.
 
 ## Implemented HFS+ parser boundary
 

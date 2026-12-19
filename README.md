@@ -22,10 +22,10 @@ QBoot is a boot manager, not an operating system, desktop, PE environment or dis
 - The production image is currently supplied from memory with a null device path. Apple boot loaders may depend on a volume device path, loaded-image device handle, firmware variables or Apple-specific environment. The launch path is not yet validated on real Intel Mac firmware or against any OS X release.
 
 ### Partition and HFS+ core
-- The read-only partition parser validates GPT header and partition-array CRCs, recognizes Apple_HFS GPT GUIDs and legacy MBR type 0xAF.
-- The HFS+ reader validates HFS+ v4 / HFSX v5 volume headers, reads the catalog B-tree leaf chain, and finds the ASCII CoreServices/boot.efi path. It honors the B-tree key comparison type for ASCII case-folding or binary comparison.
-- The test suite includes synthetic HFS+/HFSX volumes, a file read crossing two extents, GPT CRC validation and MBR/GPT Apple_HFS discovery.
-- The parser currently supports the first eight inline extents only. Extents-overflow traversal, full Unicode collation/normalization, HFS wrapper handling and journal replay remain incomplete. These core modules are connected to UEFI Block I/O; they are not connected to the BIOS path.
+- The read-only partition parser validates primary or backup GPT headers and partition-array CRCs, detects overlapping partitions, and recognizes Apple_HFS GPT GUIDs and legacy MBR type 0xAF. The UEFI/core parser supports bounded EBR logical-partition traversal and 512-byte through 4-KiB logical blocks.
+- The HFS+ reader validates HFS+ v4 / HFSX v5 volume headers, reads catalog and extents-overflow B-tree leaf chains, and finds the ASCII CoreServices/boot.efi path. It honors the catalog B-tree key comparison type for ASCII case-folding or binary comparison.
+- The test suite includes synthetic HFS+/HFSX volumes, an extents-overflow record resolving a boot.efi data fork across two extents, primary/backup GPT validation, EBR logical partitions and MBR/GPT Apple_HFS discovery.
+- Extents-overflow traversal is bounded to 64 extents per fork; the ExtentsFile B-tree itself must currently be fully described by its inline extents. Full HFS+ Unicode normalization/collation, HFS wrapper handling and journal-state policy remain incomplete. The portable partition and HFS+ modules are connected to UEFI Block I/O; the BIOS Stage 2 still lists only primary MBR partitions.
 
 ## Build and test
 

@@ -10,8 +10,8 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 | 8086/286 | Earliest CPU path | Stage 1 instruction subset is restricted; no period hardware test | Unverified |
 | 386/486 | Guarded Stage 2 and EDD path | FLAGS/CPUID guard code; QEMU uses a modern emulated CPU | Physical hardware unverified |
 | x86_64 PC, BIOS | Legacy boot-manager target | MBR primary partitions can be chainloaded in QEMU | Emulator only |
-| UEFI IA32 | 32-bit EFI app | PE/COFF build and machine/subsystem validation | Build only; runtime unverified |
-| UEFI x86_64 | 64-bit EFI app | PE/COFF build; Block I/O/GPT/HFS+ discovery and LoadImage/StartImage code compiled | Runtime unverified |
+| UEFI IA32 | 32-bit EFI app | PE/COFF build and machine/subsystem validation in CI | Build only; firmware runtime unverified |
+| UEFI x86_64 | 64-bit EFI app | PE/COFF build; test-only EFI app executed under OVMF/QEMU and Block I/O handle enumeration observed | Limited OVMF runtime; production menu and Apple handoff unverified |
 | Intel Mac EFI | Apple firmware adapter | EFI boot path researched; no actual Mac model tested | Unverified |
 | Apple Silicon | Separate architecture/security study | Not part of x86 boot core | Out of scope |
 | PowerPC Mac | Historical architecture | Not part of initial project | Out of scope |
@@ -20,17 +20,18 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 
 | Format | Current evidence | Status |
 |---|---|---|
-| MBR primary | BIOS Stage 2 enumerates up to four primary entries and chainloads a VBR after 0x55AA validation; host parser tests primary entries | QEMU + host tests; extended/logical partitions unsupported |
-| GPT primary | Portable parser validates header and entry-array CRC; UEFI code uses it to discover Apple_HFS entries | Host tests and EFI build; firmware runtime unverified |
-| HFS+ | Synthetic H+ tests cover catalog traversal, ASCII case-folded lookup and a file read crossing two extents; UEFI code integrates the reader | Synthetic tests only |
+| MBR primary | BIOS Stage 2 enumerates up to four primary entries; portable parser validates primary entries and rejects overlaps | QEMU + host tests |
+| MBR extended/logical | Portable parser follows bounded EBR chains (maximum 32) and rejects loops, malformed links and out-of-range entries; BIOS Stage 2 still lists primary entries only | Synthetic host tests; physical media unverified |
+| GPT primary/backup | Portable parser validates header and full entry-array CRCs and can recover from a damaged primary header using a valid backup table | Synthetic host tests; firmware runtime unverified |
+| HFS+ | Synthetic H+ tests cover catalog traversal, ASCII case-folded lookup, an extents-overflow B-tree record and a file read crossing inline/overflow extents | Synthetic tests only; genuine Apple volumes untested |
 | HFSX | Synthetic HX v5 test covers binary case-sensitive catalog comparison | Synthetic tests only |
-| Extents overflow | Not implemented | Unsupported |
+| Extents overflow | Bounded lookup for CatalogFile and boot.efi data-fork extents; ExtentsFile itself must be fully inline; 64 extents maximum per fork | Synthetic fixture only; broader genuine-volume coverage required |
 | Full Unicode normalization/collation | Not implemented | Unsupported |
 | HFS wrapper | Not implemented | Unsupported |
 | HFS journal replay | Not implemented | Unsupported |
 | APFS | Not implemented | Out of Phase 2 scope |
 
-The HFS reader supports the first eight inline extents in each fork. It handles ASCII path comparison according to the catalog B-tree comparison type, but it does not implement the complete HFS+ Unicode normalization and collation rules.
+The HFS reader combines inline extents with matching extents-overflow B-tree records for the CatalogFile and selected boot.efi file, bounded to 64 extents per fork. The ExtentsFile fork itself must still be fully inline. Path comparison currently covers ASCII according to the catalog B-tree comparison type, not the complete HFS+ Unicode normalization and collation rules.
 
 The BIOS Stage 2 occupies LBA 1-8. This layout is for legacy MBR disks only; LBA 1 is the GPT primary header. Use UEFI for GPT disks.
 
