@@ -18,13 +18,14 @@
 - [x] Add BIOS QEMU and portable host regression tests.
 - [x] Connect UEFI Block I/O to partition and HFS+ discovery.
 - [x] Add a UEFI keyboard menu and LoadImage/StartImage call path.
+- [x] Execute a dedicated UEFI test application under OVMF/QEMU and validate Block I/O enumeration.
 - [ ] Add extended/logical MBR partition support and broader physical BIOS validation.
 - [ ] Validate UEFI boot menu and Block I/O behavior on actual IA32 and x86_64 firmware.
 - [ ] Provide and validate the appropriate device path and loaded-image context for child EFI applications.
 - [ ] Test CPU fallback behavior on physical pre-386, 386, 486 and modern systems.
 - [ ] Perform memory-map, error-path, malformed-media and security testing on supported firmware.
 
-**Current evidence:** GitHub Actions verifies the 512-byte MBR-compatible BIOS sector, Stage 1→Stage 2 boot, primary MBR VBR chainload, firmware memory reporting, host HFS+/GPT tests, and both EFI builds. It does not exercise EFI firmware at runtime or prove physical-hardware compatibility.
+**Current evidence:** GitHub Actions verifies the 512-byte MBR-compatible BIOS sector, Stage 1→Stage 2 boot, primary MBR VBR chainload, firmware memory reporting, host HFS+/GPT tests, IA32/x86_64 EFI builds, and x86_64 UEFI runtime execution plus Block I/O discovery under OVMF/QEMU. It does not prove physical Intel Mac firmware compatibility or Apple boot.efi handoff.
 
 **Exit criteria:** documented physical or firmware-emulator boot to the menu on each claimed BIOS/UEFI target, safe failure paths, and a reviewed handoff contract with reproducible test evidence.
 

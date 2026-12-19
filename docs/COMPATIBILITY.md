@@ -10,7 +10,7 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 | 8086/286 | Earliest CPU path | Stage 1 instruction subset is restricted; no period hardware test | Unverified |
 | 386/486 | Guarded Stage 2 and EDD path | FLAGS/CPUID guard code; QEMU uses a modern emulated CPU | Physical hardware unverified |
 | x86_64 PC, BIOS | Legacy boot-manager target | MBR primary partitions can be chainloaded in QEMU | Emulator only |
-| UEFI IA32 | 32-bit EFI app | PE/COFF build; Block I/O/GPT/HFS+ discovery and LoadImage/StartImage code compiled | Runtime unverified |
+| UEFI IA32 | 32-bit EFI app | PE/COFF build and machine/subsystem validation | Build only; runtime unverified |
 | UEFI x86_64 | 64-bit EFI app | PE/COFF build; Block I/O/GPT/HFS+ discovery and LoadImage/StartImage code compiled | Runtime unverified |
 | Intel Mac EFI | Apple firmware adapter | EFI boot path researched; no actual Mac model tested | Unverified |
 | Apple Silicon | Separate architecture/security study | Not part of x86 boot core | Out of scope |
@@ -45,7 +45,7 @@ The BIOS Stage 2 occupies LBA 1-8. This layout is for legacy MBR disks only; LBA
 | OS X 10.8 Mountain Lion | Release-specific EFI handoff and boot cache | Not tested |
 | OS X 10.9 Mavericks | Installed, installer and Recovery paths | Not tested |
 
-No OS X release in this matrix is currently claimed to boot. The UEFI LoadImage/StartImage path has not been run on real Intel Mac firmware. Its current source buffer is passed with a null device path, which may be insufficient for Apple boot.efi.
+No OS X release in this matrix is currently claimed to boot. The UEFI LoadImage/StartImage path has not been run on real Intel Mac firmware. The x86_64 application entry and Block I/O path are exercised separately under OVMF/QEMU. Its current source buffer is passed with a null device path, which may be insufficient for Apple boot.efi.
 
 ## Required evidence for each compatibility claim
 

@@ -41,7 +41,7 @@ The reader does not yet implement extents-overflow B-tree traversal, full Unicod
 
 The UEFI application now enumerates Block I/O, parses partitions, scans Apple_HFS candidates and presents a menu for volumes containing boot.efi. When selected, it copies the data fork to an EFI pool and invokes LoadImage and StartImage.
 
-The current call supplies the image from memory and passes a null device path. Apple loaders may need an actual volume device path, a matching loaded-image device handle, firmware variables or additional Apple-specific context. No Apple boot.efi version has been tested with this launch path.
+The current call supplies the image from memory and passes a null device path. Apple loaders may need an actual volume device path, a matching loaded-image device handle, firmware variables or additional Apple-specific context. No Apple boot.efi version has been tested with this launch path. A generic x86_64 UEFI test application has been executed under OVMF/QEMU, but that does not validate an Apple loader or Apple firmware.
 
 ## Release acceptance checklist
 

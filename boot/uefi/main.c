@@ -148,6 +148,7 @@ static EFI_GUID gEfiBlockIoGuid = {
 static qboot_efi_entry gEntries[QBOOT_MAX_ENTRIES];
 static qboot_partition_table gPartitionTable;
 static u32 gEntryCount;
+static u32 gBlockIoCount;
 static u8 gIoScratch[QBOOT_IO_SCRATCH_SIZE] __attribute__((aligned(4096)));
 
 static void print(EFI_SYSTEM_TABLE *st, const CHAR16 *text) {
@@ -300,6 +301,7 @@ static u32 discover_boot_entries(EFI_SYSTEM_TABLE *st) {
     EFI_FREE_POOL free_pool;
 
     gEntryCount = 0;
+    gBlockIoCount = 0;
     if (!bs)
         return 0;
     locate = bs->LocateHandleBuffer;
@@ -338,6 +340,7 @@ static u32 discover_boot_entries(EFI_SYSTEM_TABLE *st) {
             continue;
         disk_bytes = block_count << shift;
         ++disk_number;
+        ++gBlockIoCount;
 
         scan_disk.BlockIo = bio;
         scan_disk.ByteSize = disk_bytes;
@@ -531,6 +534,15 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE *system_tab
     print(system_table, L"Validated Intel OS X loader candidates: ");
     print_u32(system_table, count);
     print(system_table, L"\r\n");
+
+#if defined(QBOOT_UEFI_QEMU_TEST)
+    /* The dedicated OVMF test build signals success only after Block I/O discovery. */
+    if (gBlockIoCount && count == 0) {
+        __asm__ volatile("outb %0, $0xF4" : : "a"((u8)0x10));
+    }
+    __asm__ volatile("outb %0, $0xF4" : : "a"((u8)0x11));
+    for (;;) { }
+#endif
 
     show_boot_menu(system_table);
     return EFI_SUCCESS;

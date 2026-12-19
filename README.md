@@ -16,10 +16,10 @@ QBoot is a boot manager, not an operating system, desktop, PE environment or dis
 - The BIOS path is deliberately MBR-only: Stage 2 occupies LBA 1-8, which overlaps a GPT primary header/table area. Use UEFI for GPT disks. Extended/logical MBR partitions are not supported.
 
 ### UEFI IA32 and x86_64
-- Separate freestanding PE/COFF EFI applications are built and checked for the expected PE machine type and EFI_APPLICATION subsystem.
+- Separate freestanding PE/COFF EFI applications are built and checked for the expected PE machine type and EFI_APPLICATION subsystem. A dedicated test-only x86_64 EFI image is executed by QEMU under OVMF to validate the UEFI entry point and Block I/O discovery.
 - The application enumerates UEFI Block I/O handles, validates a primary GPT or MBR partition table, identifies Apple_HFS partitions, and searches HFS+/HFSX volumes for /System/Library/CoreServices/boot.efi.
 - A keyboard menu can pass a selected image buffer to UEFI LoadImage and StartImage.
-- The image is currently supplied from memory with a null device path. Apple boot loaders may depend on a volume device path, loaded-image device handle, firmware variables or Apple-specific environment. The launch path is not yet validated on real Intel Mac firmware or against any OS X release.
+- The production image is currently supplied from memory with a null device path. Apple boot loaders may depend on a volume device path, loaded-image device handle, firmware variables or Apple-specific environment. OVMF test coverage validates QBoot itself, not Apple boot.efi. The launch path is not yet validated on real Intel Mac firmware or against any OS X release.
 
 ### Partition and HFS+ core
 - The read-only partition parser validates GPT header and partition-array CRCs, recognizes Apple_HFS GPT GUIDs and legacy MBR type 0xAF.
@@ -29,7 +29,7 @@ QBoot is a boot manager, not an operating system, desktop, PE environment or dis
 
 ## Build and test
 
-Requirements: Python 3, NASM, clang, lld-link and a C compiler. QEMU system-x86 is required for the BIOS emulator test.
+Requirements: Python 3, NASM, clang, lld-link and a C compiler. QEMU system-x86 is required for BIOS tests; OVMF is required for the UEFI runtime test.
 
 ~~~sh
 make check
@@ -37,6 +37,7 @@ make core-test
 make bios-image
 make bios-test
 make uefi-build
+make uefi-test
 make test
 ~~~
 

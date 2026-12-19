@@ -83,6 +83,41 @@ def main() -> int:
             f"{len(data)} bytes: {image.relative_to(ROOT)}"
         )
 
+    # Build a separate test-only x86_64 image that exits through isa-debug-exit
+    # after UEFI Block I/O enumeration. The production EFI images are unchanged.
+    test_dir = ROOT / "build" / "uefi" / "qemu-test"
+    test_dir.mkdir(parents=True, exist_ok=True)
+    test_objects: list[str] = []
+    for source, object_name in sources:
+        obj = test_dir / object_name
+        run([
+            clang, "-target", "x86_64-pc-windows-msvc", "-std=c11", "-O2",
+            "-ffreestanding", "-fno-stack-protector", "-fno-builtin",
+            "-fshort-wchar", "-Wall", "-Wextra", "-Werror",
+            "-DQBOOT_UEFI_QEMU_TEST=1",
+            "-I", str(ROOT / "include"),
+            "-c", str(source), "-o", str(obj),
+        ])
+        test_objects.append(str(obj))
+
+    test_image = test_dir / "BOOTX64.EFI"
+    run([
+        linker, "/nologo", "/nodefaultlib", "/subsystem:efi_application",
+        "/machine:x64", "/entry:efi_main", "/opt:ref",
+        f"/out:{test_image}", *test_objects,
+    ])
+    test_data = test_image.read_bytes()
+    if len(test_data) < 512 or test_data[:2] != b"MZ":
+        raise SystemExit(f"ERROR: {test_image} is not a valid PE image")
+    test_pe = int.from_bytes(test_data[0x3C:0x40], "little")
+    if test_data[test_pe:test_pe + 4] != b"PE\0\0":
+        raise SystemExit(f"ERROR: {test_image} has no PE signature")
+    if int.from_bytes(test_data[test_pe + 4:test_pe + 6], "little") != 0x8664:
+        raise SystemExit(f"ERROR: {test_image} is not x86_64")
+    if int.from_bytes(test_data[test_pe + 24 + 68:test_pe + 24 + 70], "little") != 10:
+        raise SystemExit(f"ERROR: {test_image} is not EFI_APPLICATION")
+    print(f"PASS: OVMF test EFI application ({len(test_data)} bytes): {test_image.relative_to(ROOT)}")
+
     return 0
 
 
