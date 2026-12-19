@@ -73,7 +73,7 @@ int qboot_pe_validate(const void *image, size_t image_length,
     if (pe_offset < PE_DOS_HEADER_MIN ||
         !range_ok(image_length, pe_offset,
                   4u + PE_COFF_HEADER_SIZE) ||
-        memcmp(bytes + pe_offset, "PE\\0\\0", 4u) != 0)
+        memcmp(bytes + pe_offset, "PE\0\0", 4u) != 0)
         PE_INVALID();
 
     coff_offset = pe_offset + 4u;

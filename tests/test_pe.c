@@ -34,7 +34,7 @@ static size_t make_pe(uint16_t machine) {
     image[0] = 'M';
     image[1] = 'Z';
     put32(image + 0x3Cu, pe_offset);
-    memcpy(image + pe_offset, "PE\\0\\0", 4u);
+    memcpy(image + pe_offset, "PE\0\0", 4u);
     put16(image + coff_offset, machine);
     put16(image + coff_offset + 2u, 1u);
     put16(image + coff_offset + 16u, optional_size);
