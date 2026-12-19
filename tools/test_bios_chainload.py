@@ -41,6 +41,7 @@ def main() -> int:
     vbr = build / "chainload-vbr.bin"
     image = build / "qboot-chainload.img"
     serial = build / "qboot-chainload.serial"
+    qemu_console = build / "qboot-chainload.qemu.log"
 
     run([nasm, "-f", "bin", str(ROOT / "boot/bios/stage1.asm"), "-o", str(stage1)])
     run([nasm, "-f", "bin", str(ROOT / "boot/bios/stage2.asm"), "-o", str(stage2)])
@@ -99,6 +100,7 @@ def main() -> int:
     disk[vbr_offset:vbr_offset + SECTOR] = partition_vbr
     image.write_bytes(disk)
     serial.unlink(missing_ok=True)
+    qemu_console.unlink(missing_ok=True)
 
     command = [
         qemu, "-machine", "pc,accel=tcg", "-m", "32M",
@@ -107,9 +109,10 @@ def main() -> int:
         "-serial", f"file:{serial}", "-monitor", "stdio",
         "-no-reboot", "-no-shutdown",
     ]
+    console_stream = qemu_console.open("wb")
     process = subprocess.Popen(
         command, cwd=ROOT, stdin=subprocess.PIPE,
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True,
+        stdout=console_stream, stderr=subprocess.STDOUT, text=True,
     )
     try:
         deadline = time.monotonic() + 10.0
@@ -132,8 +135,13 @@ def main() -> int:
                 return 0
             time.sleep(0.05)
 
+        console_stream.flush()
         print("FAIL: BIOS EBR logical-partition chainload test did not reach the VBR marker")
-        print(read_log(serial)[-4000:])
+        print(f"QEMU exit status: {process.poll()}")
+        print("===== SERIAL =====")
+        print(read_log(serial)[-4000:] or "<empty>")
+        print("===== QEMU MONITOR/STDERR =====")
+        print(read_log(qemu_console)[-4000:] or "<empty>")
         return 1
     finally:
         if process.poll() is None:
@@ -145,6 +153,7 @@ def main() -> int:
                 process.wait()
         if process.stdin:
             process.stdin.close()
+        console_stream.close()
 
 
 if __name__ == "__main__":
