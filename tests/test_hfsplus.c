@@ -83,15 +83,20 @@ static void make_test_image(void) {
     put32(vh + 292, 2);
 
     catalog_header[8] = 1;
+    put16(catalog_header + 10, 3); /* Header, user-data and map records. */
+    put16(catalog_header + 14, 1); /* Tree depth. */
     put32(catalog_header + 16, 1);
     put32(catalog_header + 20, 4);
     put32(catalog_header + 24, 1);
     put32(catalog_header + 28, 1);
     put16(catalog_header + 32, 512);
+    put16(catalog_header + 34, 516);
     put32(catalog_header + 36, 2);
+    catalog_header[50] = 0;
     catalog_header[51] = 0xCF;
 
     catalog_leaf[8] = 0xFF;
+    catalog_leaf[9] = 1;
     put16(catalog_leaf + 10, 4);
     starts[0] = (uint16_t)pos;
     pos = add_folder(catalog_leaf, pos, 2, "sYsTeM", 16);
@@ -106,10 +111,19 @@ static void make_test_image(void) {
     put16(catalog_leaf + 512 - 2 * 5, (uint16_t)pos);
 
     extents_header[8] = 1;
+    put16(extents_header + 10, 3);
+    put16(extents_header + 14, 1);
+    put32(extents_header + 16, 1);
+    put32(extents_header + 20, 1);
     put32(extents_header + 24, 1);
+    put32(extents_header + 28, 1);
     put16(extents_header + 32, 512);
+    put16(extents_header + 34, 10);
     put32(extents_header + 36, 2);
+    extents_header[50] = 0;
+    extents_header[51] = 0xCF;
     extents_leaf[8] = 0xFF;
+    extents_leaf[9] = 1;
     put16(extents_leaf + 10, 1);
     put16(extents_leaf + 14, 10); /* key length */
     extents_leaf[16] = 0;         /* data fork */
@@ -204,6 +218,25 @@ int main(void) {
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
+    put32(image + 4 * 512 + 28, 2); /* lastLeaf outside totalNodes */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
+
+    make_test_image();
+    image[5 * 512 + 9] = 0; /* A leaf node must have height 1. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
+
+    make_test_image();
+    put32(image + 5 * 512 + 4, 1); /* First leaf's backward link must be zero. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
+
+    make_test_image();
+    put32(image + 5 * 512, 1); /* The declared last leaf must terminate the chain. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
+
+    make_test_image();
     put16(image + 1024, 0x4858);
     put16(image + 1026, 5);
     image[4 * 512 + 51] = 0xBC;
@@ -251,6 +284,7 @@ int main(void) {
     puts("PASS: extents-overflow B-tree resolution for boot.efi data fork");
     puts("PASS: read-only multi-extent data-fork reads and invalid-volume rejection");
     puts("PASS: overlapping and out-of-volume extents are rejected");
+    puts("PASS: catalog/overflow B-tree header, leaf height and sibling links validated");
     puts("PASS: journaled-volume clean-unmount and inconsistent-volume safety policy");
     return 0;
 }

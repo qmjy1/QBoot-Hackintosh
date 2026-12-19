@@ -51,9 +51,13 @@ typedef struct {
     uint32_t catalog_node_size;
     uint32_t catalog_total_nodes;
     uint32_t catalog_first_leaf;
+    uint32_t catalog_last_leaf;
+    uint32_t catalog_leaf_records;
     uint32_t extents_node_size;
     uint32_t extents_total_nodes;
     uint32_t extents_first_leaf;
+    uint32_t extents_last_leaf;
+    uint32_t extents_leaf_records;
     uint8_t extents_tree_available;
     uint8_t is_hfsx;
     uint8_t catalog_case_sensitive;

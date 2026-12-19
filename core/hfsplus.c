@@ -140,11 +140,119 @@ static int read_fork(const qboot_hfsplus_volume *v,
     return length ? QBOOT_HFS_E_UNSUPPORTED : QBOOT_HFS_OK;
 }
 
+typedef struct {
+    uint16_t tree_depth;
+    uint16_t node_size;
+    uint16_t max_key_length;
+    uint32_t root_node;
+    uint32_t leaf_records;
+    uint32_t first_leaf;
+    uint32_t last_leaf;
+    uint32_t total_nodes;
+    uint8_t key_compare_type;
+} qboot_btree_header;
+
+static int parse_btree_header(const uint8_t *node, uint64_t fork_length,
+                              uint16_t minimum_key_length, int allow_empty,
+                              qboot_btree_header *header) {
+    uint64_t required_size;
+    uint32_t free_nodes;
+    uint8_t key_compare_type;
+
+    if (!node || !header || node[8] != 1u || node[9] != 0u ||
+        be16(node + 10u) < 3u)
+        return QBOOT_HFS_E_INVALID;
+
+    memset(header, 0, sizeof(*header));
+    header->tree_depth = be16(node + 14u);
+    header->root_node = be32(node + 16u);
+    header->leaf_records = be32(node + 20u);
+    header->first_leaf = be32(node + 24u);
+    header->last_leaf = be32(node + 28u);
+    header->node_size = be16(node + 32u);
+    header->max_key_length = be16(node + 34u);
+    header->total_nodes = be32(node + 36u);
+    free_nodes = be32(node + 40u);
+    key_compare_type = node[51u];
+    header->key_compare_type = key_compare_type;
+
+    if (node[50u] != 0u ||
+        (key_compare_type != 0xCFu && key_compare_type != 0xBCu) ||
+        header->node_size < 512u ||
+        header->node_size > sizeof(g_catalog_node_scratch) ||
+        (header->node_size & (header->node_size - 1u)) != 0u ||
+        header->max_key_length < minimum_key_length ||
+        header->max_key_length > 516u ||
+        !header->total_nodes ||
+        header->total_nodes < 2u ||
+        free_nodes >= header->total_nodes ||
+        !mul_u64(header->total_nodes, header->node_size, &required_size) ||
+        required_size > fork_length)
+        return QBOOT_HFS_E_INVALID;
+
+    if (!header->tree_depth || !header->root_node ||
+        !header->leaf_records || !header->first_leaf ||
+        !header->last_leaf) {
+        if (!allow_empty ||
+            header->tree_depth || header->root_node ||
+            header->leaf_records || header->first_leaf ||
+            header->last_leaf)
+            return QBOOT_HFS_E_INVALID;
+        return QBOOT_HFS_OK;
+    }
+
+    if (header->root_node >= header->total_nodes ||
+        header->first_leaf >= header->total_nodes ||
+        header->last_leaf >= header->total_nodes ||
+        header->tree_depth > header->total_nodes)
+        return QBOOT_HFS_E_INVALID;
+    return QBOOT_HFS_OK;
+}
+
+static int read_btree_leaf_node(
+    const qboot_hfsplus_volume *v,
+    const qboot_hfsplus_fork *fork,
+    uint32_t node_size,
+    uint32_t total_nodes,
+    uint32_t last_leaf,
+    uint32_t node_id,
+    uint32_t previous_node,
+    uint8_t *buffer,
+    uint32_t *next_node,
+    uint16_t *record_count) {
+    int result;
+    uint32_t next;
+    if (!v || !fork || !buffer || !next_node || !record_count ||
+        !node_size || !total_nodes || !node_id ||
+        node_id >= total_nodes || !last_leaf || last_leaf >= total_nodes)
+        return QBOOT_HFS_E_INVALID;
+
+    result = read_fork(v, fork, (uint64_t)node_id * node_size,
+                       buffer, node_size);
+    if (result != QBOOT_HFS_OK)
+        return result;
+    if (buffer[8] != 0xFFu || buffer[9] != 1u ||
+        be32(buffer + 4u) != previous_node)
+        return QBOOT_HFS_E_INVALID;
+
+    next = be32(buffer);
+    if (next >= total_nodes || next == node_id ||
+        (node_id == last_leaf ? next != 0u : next == 0u))
+        return QBOOT_HFS_E_INVALID;
+
+    *next_node = next;
+    *record_count = be16(buffer + 10u);
+    if ((uint64_t)(*record_count + 1u) * 2u > node_size - 14u)
+        return QBOOT_HFS_E_INVALID;
+    return QBOOT_HFS_OK;
+}
+
 static int load_extents_tree(qboot_hfsplus_volume *v) {
     uint8_t prefix[512];
-    uint64_t described, required_size;
-    uint32_t node_size, total_nodes, first_leaf;
+    qboot_btree_header header;
+    uint64_t described;
     int result;
+
     if (!v->extents_fork.total_blocks || !v->extents_fork.logical_size)
         return QBOOT_HFS_OK;
     described = fork_described_blocks(&v->extents_fork);
@@ -153,21 +261,18 @@ static int load_extents_tree(qboot_hfsplus_volume *v) {
     result = read_fork(v, &v->extents_fork, 0, prefix, sizeof(prefix));
     if (result != QBOOT_HFS_OK)
         return result;
-    if (prefix[8] != 1)
-        return QBOOT_HFS_E_INVALID;
-    node_size = be16(prefix + 32);
-    total_nodes = be32(prefix + 36);
-    first_leaf = be32(prefix + 24);
-    if (node_size < 512 || node_size > sizeof(g_catalog_node_scratch) ||
-        (node_size & (node_size - 1u)) != 0 || !total_nodes ||
-        (first_leaf && first_leaf >= total_nodes) ||
-        !mul_u64(total_nodes, node_size, &required_size) ||
-        required_size > v->extents_fork.logical_size)
-        return QBOOT_HFS_E_INVALID;
-    v->extents_node_size = node_size;
-    v->extents_total_nodes = total_nodes;
-    v->extents_first_leaf = first_leaf;
-    v->extents_tree_available = (uint8_t)(first_leaf != 0);
+
+    result = parse_btree_header(prefix, v->extents_fork.logical_size,
+                                10u, 1, &header);
+    if (result != QBOOT_HFS_OK)
+        return result;
+
+    v->extents_node_size = header.node_size;
+    v->extents_total_nodes = header.total_nodes;
+    v->extents_first_leaf = header.first_leaf;
+    v->extents_last_leaf = header.last_leaf;
+    v->extents_leaf_records = header.leaf_records;
+    v->extents_tree_available = (uint8_t)(header.first_leaf != 0u);
     return QBOOT_HFS_OK;
 }
 
@@ -175,8 +280,7 @@ static int resolve_fork_overflow(const qboot_hfsplus_volume *v,
                                  qboot_hfsplus_fork *fork,
                                  uint32_t file_id, uint8_t fork_type) {
     uint64_t described;
-    uint32_t node_id, visited = 0;
-    int progress = 0;
+    uint32_t node_id, previous_node = 0, visited = 0;
     if (!v || !fork)
         return QBOOT_HFS_E_INVALID;
     described = fork_described_blocks(fork);
@@ -189,24 +293,20 @@ static int resolve_fork_overflow(const qboot_hfsplus_volume *v,
         return QBOOT_HFS_E_UNSUPPORTED;
 
     node_id = v->extents_first_leaf;
-    while (node_id && visited++ < v->extents_total_nodes &&
-           described < fork->total_blocks) {
+    while (node_id && described < fork->total_blocks) {
         uint32_t next;
         uint16_t record_count;
         unsigned i;
-        int result = read_fork(
-            v, &v->extents_fork,
-            (uint64_t)node_id * v->extents_node_size,
-            g_catalog_node_scratch, v->extents_node_size);
+        int result;
+        if (visited++ >= v->extents_total_nodes)
+            return QBOOT_HFS_E_INVALID;
+        result = read_btree_leaf_node(
+            v, &v->extents_fork, v->extents_node_size,
+            v->extents_total_nodes, v->extents_last_leaf,
+            node_id, previous_node, g_catalog_node_scratch,
+            &next, &record_count);
         if (result != QBOOT_HFS_OK)
             return result;
-        if (g_catalog_node_scratch[8] != 0xFF)
-            return QBOOT_HFS_E_INVALID;
-        next = be32(g_catalog_node_scratch);
-        record_count = be16(g_catalog_node_scratch + 10);
-        if ((uint64_t)(record_count + 1u) * 2u >
-            v->extents_node_size - 14u)
-            return QBOOT_HFS_E_INVALID;
 
         for (i = 0; i < record_count && described < fork->total_blocks; ++i) {
             size_t start_pos = v->extents_node_size - 2u * (i + 1u);
@@ -266,15 +366,17 @@ static int resolve_fork_overflow(const qboot_hfsplus_volume *v,
             }
             if (described == before)
                 return QBOOT_HFS_E_INVALID;
-            progress = 1;
         }
-        if (next >= v->extents_total_nodes)
+        if (node_id == v->extents_last_leaf && next != 0u)
             return QBOOT_HFS_E_INVALID;
+        previous_node = node_id;
         node_id = next;
     }
     if (described == fork->total_blocks)
         return QBOOT_HFS_OK;
-    return progress ? QBOOT_HFS_E_UNSUPPORTED : QBOOT_HFS_E_UNSUPPORTED;
+    if (previous_node != v->extents_last_leaf)
+        return QBOOT_HFS_E_INVALID;
+    return QBOOT_HFS_E_UNSUPPORTED;
 }
 
 int qboot_hfsplus_open(qboot_hfsplus_volume *v,
@@ -290,7 +392,7 @@ int qboot_hfsplus_open(qboot_hfsplus_volume *v,
     uint64_t wrapper_embedded_length = 0;
     uint16_t signature;
     uint32_t block_size, total_blocks, attributes, journal_info_block;
-    uint32_t node_size, total_nodes, first_leaf;
+    qboot_btree_header catalog_header_info;
     int used_wrapper = 0;
     uint16_t wrapper_embed_start = 0;
     uint16_t wrapper_embed_count = 0;
@@ -444,24 +546,22 @@ int qboot_hfsplus_open(qboot_hfsplus_volume *v,
                        catalog_prefix, sizeof(catalog_prefix));
     if (result != QBOOT_HFS_OK)
         return result;
-    if (catalog_prefix[8] != 1)
-        return QBOOT_HFS_E_INVALID;
-    node_size = be16(catalog_prefix + 32);
-    total_nodes = be32(catalog_prefix + 36);
-    first_leaf = be32(catalog_prefix + 24);
-    if (node_size < 512 || node_size > sizeof(g_catalog_node_scratch) ||
-        (node_size & (node_size - 1u)) != 0 || !total_nodes ||
-        !first_leaf || first_leaf >= total_nodes ||
-        !mul_u64(total_nodes, node_size, &required_size) ||
-        required_size > v->catalog_fork.logical_size)
-        return QBOOT_HFS_E_INVALID;
-
-    v->catalog_node_size = node_size;
-    v->catalog_total_nodes = total_nodes;
-    v->catalog_first_leaf = first_leaf;
-    if (catalog_prefix[51] != 0xCF && catalog_prefix[51] != 0xBC)
+    result = parse_btree_header(catalog_prefix,
+                                v->catalog_fork.logical_size,
+                                6u, 0, &catalog_header_info);
+    if (result != QBOOT_HFS_OK)
+        return result;
+    if (catalog_header_info.key_compare_type != 0xCFu &&
+        catalog_header_info.key_compare_type != 0xBCu)
         return QBOOT_HFS_E_UNSUPPORTED;
-    v->catalog_case_sensitive = (uint8_t)(catalog_prefix[51] == 0xBC);
+
+    v->catalog_node_size = catalog_header_info.node_size;
+    v->catalog_total_nodes = catalog_header_info.total_nodes;
+    v->catalog_first_leaf = catalog_header_info.first_leaf;
+    v->catalog_last_leaf = catalog_header_info.last_leaf;
+    v->catalog_leaf_records = catalog_header_info.leaf_records;
+    v->catalog_case_sensitive =
+        (uint8_t)(catalog_header_info.key_compare_type == 0xBCu);
     return QBOOT_HFS_OK;
 }
 
@@ -494,22 +594,24 @@ static int find_child(const qboot_hfsplus_volume *v, uint32_t parent_id,
                       qboot_hfsplus_fork *data_fork) {
     uint8_t *node = g_catalog_node_scratch;
     uint32_t node_id = v->catalog_first_leaf;
+    uint32_t previous_node = 0;
     uint32_t visited = 0;
-    while (node_id && visited++ < v->catalog_total_nodes) {
+
+    while (node_id) {
         uint16_t record_count;
         uint32_t next;
         unsigned i;
-        int result = read_fork(v, &v->catalog_fork,
-                               (uint64_t)node_id * v->catalog_node_size,
-                               node, v->catalog_node_size);
+        int result;
+
+        if (visited++ >= v->catalog_total_nodes)
+            return QBOOT_HFS_E_INVALID;
+        result = read_btree_leaf_node(
+            v, &v->catalog_fork, v->catalog_node_size,
+            v->catalog_total_nodes, v->catalog_last_leaf,
+            node_id, previous_node, node, &next, &record_count);
         if (result != QBOOT_HFS_OK)
             return result;
-        if (node[8] != 0xFF)
-            return QBOOT_HFS_E_INVALID;
-        next = be32(node);
-        record_count = be16(node + 10);
-        if ((uint64_t)(record_count + 1u) * 2u > v->catalog_node_size - 14u)
-            return QBOOT_HFS_E_INVALID;
+
         for (i = 0; i < record_count; ++i) {
             size_t start_pos = v->catalog_node_size - 2u * (i + 1u);
             size_t end_pos = v->catalog_node_size - 2u * (i + 2u);
@@ -519,44 +621,49 @@ static int find_child(const qboot_hfsplus_volume *v, uint32_t parent_id,
             uint32_t record_parent;
             size_t data_offset;
             uint16_t record_type;
-            if (start < 14 || end <= start ||
+
+            if (start < 14u || end <= start ||
                 end > v->catalog_node_size -
-                      (size_t)(record_count + 1u) * 2u)
+                      (size_t)(record_count + 1u) * 2u ||
+                (size_t)start + 8u > end)
                 return QBOOT_HFS_E_INVALID;
-            if ((size_t)start + 8u > end)
-                continue;
             key_length = be16(node + start);
-            if (key_length < 6 || key_length > 516 ||
+            if (key_length < 6u || key_length > 516u ||
                 (size_t)start + 2u + key_length > end)
-                continue;
-            record_parent = be32(node + start + 2);
+                return QBOOT_HFS_E_INVALID;
+
+            record_parent = be32(node + start + 2u);
             if (record_parent != parent_id ||
                 !name_matches_ascii(v, node + start, key_length, name))
                 continue;
+
             data_offset = (size_t)start + 2u + key_length;
             if (data_offset + 2u > end)
                 return QBOOT_HFS_E_INVALID;
             record_type = be16(node + data_offset);
             if (want_folder) {
-                if (record_type != 1 || data_offset + 12u > end)
+                if (record_type != 1u || data_offset + 12u > end)
                     return QBOOT_HFS_E_NOT_FOUND;
-                *child_id = be32(node + data_offset + 8);
+                *child_id = be32(node + data_offset + 8u);
                 return *child_id ? QBOOT_HFS_OK : QBOOT_HFS_E_INVALID;
             }
-            if (record_type != 2 || data_offset + 168u > end)
+
+            if (record_type != 2u || data_offset + 168u > end)
                 return QBOOT_HFS_E_NOT_FOUND;
             /* CatalogFile.fileID is at +4; CatalogFolder.folderID is +8. */
-            *child_id = be32(node + data_offset + 4);
+            *child_id = be32(node + data_offset + 4u);
             if (!*child_id)
                 return QBOOT_HFS_E_INVALID;
-            return parse_fork(node + data_offset + 88,
+            return parse_fork(node + data_offset + 88u,
                               v->total_allocation_blocks, data_fork);
         }
-        if (next >= v->catalog_total_nodes)
-            return QBOOT_HFS_E_INVALID;
+
+        if (node_id == v->catalog_last_leaf)
+            return QBOOT_HFS_E_NOT_FOUND;
+        previous_node = node_id;
         node_id = next;
     }
-    return QBOOT_HFS_E_NOT_FOUND;
+    return QBOOT_HFS_E_INVALID;
 }
 
 int qboot_hfsplus_find_macos_boot_efi(const qboot_hfsplus_volume *v,
