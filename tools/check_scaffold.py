@@ -64,15 +64,20 @@ stage2_source = (ROOT / "boot/bios/stage2.asm").read_text(encoding="utf-8").lowe
 stage2_startup_raw = stage2_source.split("wait_key:", 1)[0]
 detect_cpu_full_raw = stage2_source.split("detect_cpu:", 1)[1].split("collect_memory:", 1)[0]
 detect_cpu_prefix_raw = detect_cpu_full_raw.split("; eflags.id must toggle", 1)[0]
+pre386_body_raw = detect_cpu_full_raw.split(".pre386:", 1)[1]
 collect_memory_raw = stage2_source.split("collect_memory:", 1)[1].split("scan_disk:", 1)[0]
-scan_disk_raw = stage2_source.split("scan_disk:", 1)[1].split(".done:", 1)[0]
+scan_disk_full_raw = stage2_source.split("scan_disk:", 1)[1].split("scan_ebr_chain:", 1)[0]
+scan_disk_raw = scan_disk_full_raw.split(".done:", 1)[0]
+scan_disk_done_raw = scan_disk_full_raw.split(".done:", 1)[1]
 menu_input_raw = stage2_source.split("wait_key:", 1)[1].split("select_partition:", 1)[0]
 strip_asm_comments = lambda text: re.sub(r";[^\n]*", "", text)
 stage2_startup = strip_asm_comments(stage2_startup_raw)
 detect_cpu_full = strip_asm_comments(detect_cpu_full_raw)
 detect_cpu_prefix = strip_asm_comments(detect_cpu_prefix_raw)
+pre386_body = strip_asm_comments(pre386_body_raw)
 collect_memory = strip_asm_comments(collect_memory_raw)
 scan_disk = strip_asm_comments(scan_disk_raw)
+scan_disk_done = strip_asm_comments(scan_disk_done_raw)
 menu_input = strip_asm_comments(menu_input_raw)
 post386_pattern = r"\b(?:eax|ebx|ecx|edx|esi|edi|ebp|esp|eip)\b|\b(?:movzx|movsx|pushad|popad|pushfd|popfd|cpuid|invlpg|rdmsr|wrmsr)\b"
 
@@ -103,6 +108,11 @@ if re.search(post386_pattern, collect_memory.split(".fallback:", 1)[1]):
 if not guarded_before_post386(
         scan_disk, r"cmp byte \[cpu_386_flag\], 1\s+jne \.done"):
     print("FAIL: Stage 2 must gate MBR/EDD scanning behind the 386 check")
+    sys.exit(1)
+if (re.search(post386_pattern, collect_memory.split(".fallback:", 1)[1]) or
+        re.search(post386_pattern, pre386_body) or
+        re.search(post386_pattern, scan_disk_done)):
+    print("FAIL: Stage 2 pre-386 fallback/return path contains a post-386 instruction")
     sys.exit(1)
 print("PASS: Stage 2 pre-386 menu/INT 12h paths are guarded from 386+ instructions")
 
