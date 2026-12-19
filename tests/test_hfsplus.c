@@ -64,7 +64,6 @@ static void make_test_image(void) {
     uint8_t *catalog_last_leaf = image + 6 * 512;
     uint8_t *extents_header = image + 10 * 512;
     uint8_t *extents_leaf = image + 11 * 512;
-    size_t pos = 14;
     uint16_t first_starts[2], last_starts[2];
     size_t first_pos = 14, last_pos = 14;
     unsigned i;
