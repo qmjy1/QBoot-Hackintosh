@@ -23,8 +23,30 @@ static int add_u64(uint64_t a, uint64_t b, uint64_t *out) {
     return 1;
 }
 static int mul_u64(uint64_t a, uint64_t b, uint64_t *out) {
-    if (a && b > UINT64_MAX / a) return 0;
-    *out = a * b;
+    uint32_t a_low = (uint32_t)a;
+    uint32_t a_high = (uint32_t)(a >> 32);
+    uint32_t b_low = (uint32_t)b;
+    uint32_t b_high = (uint32_t)(b >> 32);
+    uint64_t low_product;
+    uint64_t cross_one;
+    uint64_t cross_two;
+    uint64_t high;
+
+    if (!a || !b) {
+        *out = 0;
+        return 1;
+    }
+    if (a_high && b_high)
+        return 0;
+    low_product = (uint64_t)a_low * b_low;
+    cross_one = (uint64_t)a_high * b_low;
+    cross_two = (uint64_t)a_low * b_high;
+    if (cross_one > UINT32_MAX || cross_two > UINT32_MAX)
+        return 0;
+    high = (low_product >> 32) + cross_one + cross_two;
+    if (high > UINT32_MAX)
+        return 0;
+    *out = (high << 32) | (uint32_t)low_product;
     return 1;
 }
 static int valid_block_size(uint32_t size) {
