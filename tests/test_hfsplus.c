@@ -188,7 +188,17 @@ int main(void) {
     memcpy(image + WRAPPER_EMBED_RELATIVE + INNER_HFS_SIZE - 1024u,
            image + WRAPPER_EMBED_RELATIVE + 1024u, 512u);
     put16(image + WRAPPER_EMBED_RELATIVE + 1024u, 0);
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    {
+        int wrapper_alt_status =
+            qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE);
+        fprintf(stderr, "DEBUG wrapper alternate open status=%d expected_offset=%u actual_header=%04x backup_header=%04x\\n",
+                wrapper_alt_status, (unsigned)(WRAPPER_EMBED_RELATIVE + INNER_HFS_SIZE - 1024u),
+                (unsigned)((image[WRAPPER_EMBED_RELATIVE + 1024u] << 8) |
+                          image[WRAPPER_EMBED_RELATIVE + 1025u]),
+                (unsigned)((image[WRAPPER_EMBED_RELATIVE + INNER_HFS_SIZE - 1024u] << 8) |
+                          image[WRAPPER_EMBED_RELATIVE + INNER_HFS_SIZE - 1023u]));
+        assert(wrapper_alt_status == QBOOT_HFS_OK);
+    }
     assert(volume.used_hfs_wrapper == 1 && volume.used_alternate_header == 1);
 
     make_wrapped_test_image();
