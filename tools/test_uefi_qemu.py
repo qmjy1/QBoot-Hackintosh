@@ -59,7 +59,7 @@ def main() -> int:
         "-chardev", f"file,id=debugcon,path={debug_log}",
         "-device", "isa-debugcon,iobase=0xE9,chardev=debugcon",
         "-device", "isa-debug-exit,iobase=0xF4,iosize=0x01",
-        "-display", "none", "-serial", "none", "-monitor", "none",
+        "-display", "none", "-serial", "none", "-monitor", "stdio",
         "-net", "none", "-no-reboot",
     ]
     print("+", " ".join(command))
