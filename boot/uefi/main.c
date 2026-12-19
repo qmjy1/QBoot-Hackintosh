@@ -1301,6 +1301,9 @@ static void show_boot_menu(EFI_SYSTEM_TABLE *st) {
             print(st, L")\r\n");
         }
         print(st, L"\r\nPress 1-9 to load a selected boot.efi, or Q to quit.\r\n");
+#if defined(QBOOT_UEFI_QEMU_TEST)
+        qemu_debug_text("QBOOT_UEFI_MENU_RENDERED\\n");
+#endif
         if (!wait_for_key(st, &key))
             return;
         if (key == 'q' || key == 'Q')
@@ -1358,6 +1361,8 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE *system_tab
             }
             qemu_debug_text("QBOOT_LOADIMAGE_DEVICEPATH_PASS\\n");
             qemu_debug_text("QBOOT_UEFI_TEST_PASS\\n");
+            show_boot_menu(system_table);
+            qemu_debug_text("QBOOT_UEFI_MENU_EXITED\\n");
             qemu_debug_exit(0x10);
         }
     } else {

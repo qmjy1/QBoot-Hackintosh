@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,20 +63,43 @@ def main() -> int:
         "-net", "none", "-no-reboot",
     ]
     print("+", " ".join(command))
-    try:
-        result = subprocess.run(
-            command, cwd=ROOT, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, timeout=25, check=False,
-        )
-    except subprocess.TimeoutExpired:
+    process = subprocess.Popen(
+        command, cwd=ROOT, stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )
+    deadline = time.monotonic() + 25.0
+    menu_key_sent = False
+    while time.monotonic() < deadline and process.poll() is None:
+        try:
+            current_debug = debug_log.read_text(encoding="utf-8", errors="replace")
+        except FileNotFoundError:
+            current_debug = ""
+        if not menu_key_sent and "QBOOT_UEFI_MENU_RENDERED" in current_debug:
+            if process.stdin is not None:
+                process.stdin.write("sendkey q\\n")
+                process.stdin.flush()
+                menu_key_sent = True
+        time.sleep(0.05)
+
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        output = process.communicate()[0] or ""
         print("FAIL: OVMF did not reach the UEFI test completion signal")
         try:
             print(debug_log.read_text(encoding="utf-8", errors="replace")[-4000:])
         except FileNotFoundError:
-            print("No UEFI debug-port output was captured.")
+            print("No OVMF debug-port output was captured.")
+        if output:
+            print(output[-4000:])
         return 1
 
-    # isa-debug-exit returns (value << 1) | 1; 0x10 is the success marker.
+    output = process.communicate()[0] or ""
+    return_code = process.returncode
     debug_output = ""
     try:
         debug_output = debug_log.read_text(encoding="utf-8", errors="replace")
@@ -84,6 +108,8 @@ def main() -> int:
 
     required_markers = (
         "QBOOT_UEFI_TEST_PASS",
+        "QBOOT_UEFI_MENU_RENDERED",
+        "QBOOT_UEFI_MENU_EXITED",
         "QBOOT_TEST_GPT_HARDDRIVE_NODE_PASS",
         "QBOOT_TEST_MBR_HARDDRIVE_NODE_PASS",
         "QBOOT_TEST_MBR_LOGICAL_REJECT_PASS",
@@ -95,9 +121,9 @@ def main() -> int:
         "QBOOT_CHILD_EFI_RAN",
     )
     missing = [marker for marker in required_markers if marker not in debug_output]
-    if result.returncode != 33 or missing:
+    if return_code != 33 or missing:
         output = result.stdout.decode("utf-8", errors="replace") if result.stdout else ""
-        print(f"FAIL: OVMF test exited with {result.returncode}")
+        print(f"FAIL: OVMF test exited with {return_code}")
         if missing:
             print("Missing markers: " + ", ".join(missing))
         print(debug_output[-4000:] if debug_output else "No UEFI debug-port output was captured.")
