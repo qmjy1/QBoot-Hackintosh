@@ -24,11 +24,12 @@
 - [ ] Perform broader physical BIOS validation.
 - [ ] Validate UEFI boot menu and Block I/O behavior on actual IA32 and x86_64 firmware.
 - [x] Construct standard GPT/MBR Hard Drive and FilePath Device Paths; validate Loaded Image parent/device/file-path context under OVMF.
+- [x] Execute the IA32 EFI application under 32-bit OVMF/QEMU, including production Device Path, PE validation, LoadImage, Loaded Image context and StartImage checks.
 - [ ] Validate this handoff on actual IA32/x86_64 firmware and Intel Mac firmware.
 - [ ] Test CPU fallback behavior on physical pre-386, 386, 486 and modern systems.
 - [ ] Perform memory-map, error-path, malformed-media and security testing on supported firmware.
 
-**Current evidence:** GitHub Actions Run #76 passes synthetic HFS+/HFSX, multi-leaf Catalog/Extents B-tree, HFS-wrapper and Alternate Volume Header recovery tests; partition/PE tests; BIOS Stage 1/Stage 2 boot; QEMU 486-mode BIOS smoke; and a two-EBR logical-partition chainload test that selects the second logical partition. It also passes IA32 and x86_64 EFI builds and an x86_64 OVMF test of the production GPT/MBR Device Path builder, production PE validator (accept x64 child EFI, reject IA32 mismatch), LocateDevicePath, memory-buffer LoadImage, Loaded Image context and StartImage. No real IA32 firmware, physical legacy BIOS, physical Intel Mac firmware, genuine Apple HFS volume or macOS boot is certified.
+**Current evidence:** GitHub Actions Run #76 passes synthetic HFS+/HFSX, multi-leaf Catalog/Extents B-tree, HFS-wrapper and Alternate Volume Header recovery tests; partition/PE tests; BIOS Stage 1/Stage 2 boot; QEMU 486-mode BIOS smoke; and a two-EBR logical-partition chainload test that selects the second logical partition. It also passes IA32 and x86_64 EFI builds, x86_64 OVMF runtime validation, and a separate 32-bit OVMF runtime validation of the IA32 application. Both firmware architectures exercise the production GPT/MBR Device Path builder, architecture-matched PE validator, LocateDevicePath, memory-buffer LoadImage, Loaded Image context and StartImage. BIOS QEMU coverage includes valid two-EBR chainloading, EBR cycle detection, out-of-container links, invalid EBR signatures and invalid VBR rejection. No physical IA32 firmware, physical legacy BIOS, physical Intel Mac firmware, genuine Apple HFS volume or macOS boot is certified.
 
 **Exit criteria:** documented physical or firmware-emulator boot to the menu on each claimed BIOS/UEFI target, safe failure paths, and a reviewed handoff contract with reproducible test evidence.
 
