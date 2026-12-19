@@ -496,6 +496,29 @@ static int efi_disk_read(void *context, u64 offset, void *buffer, usize length) 
     return 0;
 }
 
+static void report_hfs_candidate_failure(
+    EFI_SYSTEM_TABLE *st,
+    u32 disk_number,
+    u32 partition_number,
+    const CHAR16 *stage,
+    int result) {
+    print(st, L"  Skipping disk ");
+    print_u32(st, disk_number);
+    print(st, L", partition ");
+    print_u32(st, partition_number);
+    print(st, L": ");
+    print(st, stage);
+    print(st, L" (QBOOT_STAGE=");
+    print(st, stage);
+    print(st, L")");
+    if (result != QBOOT_HFS_OK) {
+        print(st, L" (HFS status ");
+        print_u32(st, (u32)(-result));
+        print(st, L")");
+    }
+    print(st, L"\\r\\n");
+}
+
 static int add_hfs_entry(
     EFI_SYSTEM_TABLE *st,
     EFI_HANDLE block_io_handle,
@@ -510,12 +533,17 @@ static int add_hfs_entry(
     const u8 *mbr_disk_signature,
     int is_partition_handle) {
     qboot_efi_entry *entry;
+    u32 partition_number = partition ? partition->partition_number : 1u;
     int result;
 
     if (gEntryCount >= QBOOT_MAX_ENTRIES || !partition_length ||
         partition_offset > disk_bytes ||
-        partition_length > disk_bytes - partition_offset)
+        partition_length > disk_bytes - partition_offset) {
+        report_hfs_candidate_failure(
+            st, disk_number, partition_number,
+            L"PARTITION_RANGE_INVALID", QBOOT_HFS_E_INVALID);
         return 0;
+    }
 
     entry = &gEntries[gEntryCount];
     memset(entry, 0, sizeof(*entry));
@@ -533,7 +561,7 @@ static int add_hfs_entry(
         entry->HasPartitionInfo = 1;
         entry->PartitionNumber = partition->partition_number;
     } else {
-        entry->PartitionNumber = 1;
+        entry->PartitionNumber = partition_number;
     }
     if (mbr_disk_signature)
         memcpy(entry->MbrDiskSignature, mbr_disk_signature, 4u);
@@ -541,34 +569,64 @@ static int add_hfs_entry(
     result = qboot_hfsplus_open(
         &entry->Volume, efi_disk_read, &entry->Disk,
         partition_offset, partition_length);
-    if (result != QBOOT_HFS_OK)
+    if (result != QBOOT_HFS_OK) {
+        report_hfs_candidate_failure(
+            st, disk_number, partition_number,
+            L"HFS_VOLUME_OPEN_FAILED", result);
         return 0;
-    result = qboot_hfsplus_find_macos_boot_efi(&entry->Volume, &entry->BootFile);
-    if (result != QBOOT_HFS_OK)
+    }
+
+    result = qboot_hfsplus_find_macos_boot_efi(
+        &entry->Volume, &entry->BootFile);
+    if (result != QBOOT_HFS_OK) {
+        report_hfs_candidate_failure(
+            st, disk_number, partition_number,
+            L"BOOT_FILE_DISCOVERY_FAILED", result);
         return 0;
+    }
 
     if (entry->BootFile.data_fork.logical_size < 2u ||
         entry->BootFile.data_fork.logical_size > QBOOT_MAX_BOOT_IMAGE ||
-        entry->BootFile.data_fork.logical_size > (u64)(usize)~(usize)0)
+        entry->BootFile.data_fork.logical_size > (u64)(usize)~(usize)0) {
+        report_hfs_candidate_failure(
+            st, disk_number, partition_number,
+            L"BOOT_IMAGE_SIZE_INVALID", QBOOT_HFS_E_INVALID);
         return 0;
+    }
+
     {
         u8 image_signature[2];
-        if (qboot_hfsplus_read_file(
-                &entry->Volume, &entry->BootFile, 0,
-                image_signature, sizeof(image_signature)) != QBOOT_HFS_OK ||
-            image_signature[0] != 'M' || image_signature[1] != 'Z')
+        result = qboot_hfsplus_read_file(
+            &entry->Volume, &entry->BootFile, 0,
+            image_signature, sizeof(image_signature));
+        if (result != QBOOT_HFS_OK) {
+            report_hfs_candidate_failure(
+                st, disk_number, partition_number,
+                L"BOOT_IMAGE_HEADER_READ_FAILED", result);
             return 0;
+        }
+        if (image_signature[0] != 'M' || image_signature[1] != 'Z') {
+            report_hfs_candidate_failure(
+                st, disk_number, partition_number,
+                L"BOOT_IMAGE_NOT_PE", QBOOT_HFS_E_INVALID);
+            return 0;
+        }
     }
+
     if (!entry->BootFile.data_fork.total_blocks ||
-        !entry->BootFile.file_id)
+        !entry->BootFile.file_id) {
+        report_hfs_candidate_failure(
+            st, disk_number, partition_number,
+            L"BOOT_FILE_METADATA_INVALID", QBOOT_HFS_E_INVALID);
         return 0;
+    }
 
     ++gEntryCount;
     print(st, L"  Found Intel OS X loader: disk ");
     print_u32(st, disk_number);
     print(st, L", partition ");
     print_u32(st, entry->PartitionNumber);
-    print(st, L"\r\n");
+    print(st, L"\\r\\n");
     return 1;
 }
 
@@ -685,6 +743,12 @@ static u32 discover_boot_entries(EFI_SYSTEM_TABLE *st) {
                 st, handles[i], bio, disk_bytes, media->BlockSize,
                 media->IoAlign, 0, disk_bytes, disk_number,
                 (const qboot_partition *)0, (const u8 *)0, 1);
+        } else {
+            print(st, L"Disk ");
+            print_u32(st, disk_number);
+            print(st, L": partition table scan failed (QBOOT_PART_STATUS=");
+            print_u32(st, (u32)(-scan_result));
+            print(st, L")\\r\\n");
         }
     }
 
