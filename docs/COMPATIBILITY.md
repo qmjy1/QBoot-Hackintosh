@@ -9,9 +9,9 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 | Legacy BIOS, 16-bit entry | Stage 1 and Stage 2 | 512-byte MBR boot sector, Stage 2 and MBR VBR chainload in QEMU | Emulator only |
 | 8086/286 | Earliest CPU path | Stage 1 instruction subset is restricted; no period hardware test | Unverified |
 | 386/486 | Guarded Stage 2 and EDD path | FLAGS/CPUID guard code; QEMU uses a modern emulated CPU | Physical hardware unverified |
-| x86_64 PC, BIOS | Legacy boot-manager target | Primary and EBR logical MBR partitions can be chainloaded; QEMU test selects the second logical partition in a two-EBR chain | Emulator only |
-| UEFI IA32 | 32-bit EFI app | PE/COFF build and machine/subsystem validation in CI | Build only; firmware runtime unverified |
-| UEFI x86_64 | 64-bit EFI app | Production GPT/MBR Device Path builder and PE validator executed under OVMF; actual child EFI PE32+ accepted, IA32 mismatch rejected, then LocateDevicePath, memory-buffer LoadImage, Loaded Image context and child StartImage exercised | Generic OVMF handoff tested; Apple loader and real firmware unverified |
+| x86_64 PC, BIOS | Legacy boot-manager target | QEMU selects and chainloads the second logical partition; cycle, out-of-container EBR link, invalid EBR signature and invalid VBR signature are rejected safely | Emulator only |
+| UEFI IA32 | 32-bit EFI app | IA32 OVMF executes the IA32 QBoot test application, production GPT/MBR Device Path builder, IA32 PE validator, LoadImage/StartImage child and keyboard menu quit path | Generic IA32 OVMF tested; physical firmware unverified |
+| UEFI x86_64 | 64-bit EFI app | x86_64 OVMF executes the x64 QBoot test application, production GPT/MBR Device Path builder, x64 PE validator, LoadImage/StartImage child and keyboard menu quit path | Generic x86_64 OVMF tested; Apple loader and real firmware unverified |
 | Intel Mac EFI | Apple firmware adapter | EFI boot path researched; no actual Mac model tested | Unverified |
 | Apple Silicon | Separate architecture/security study | Not part of x86 boot core | Out of scope |
 | PowerPC Mac | Historical architecture | Not part of initial project | Out of scope |
@@ -23,10 +23,10 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 | MBR primary | BIOS Stage 2 enumerates up to four primary entries; portable parser validates primary entries and rejects overlaps | QEMU + host tests |
 | MBR extended/logical | Portable parser and BIOS Stage 2 follow bounded EBR chains (maximum 32), detect loops and reject malformed/out-of-container links; BIOS menu exposes up to four primary/logical entries | Synthetic host tests and QEMU chainload of the second logical partition; physical media unverified |
 | GPT primary/backup | Portable parser validates header and full entry-array CRCs and can recover from a damaged primary header using a valid backup table | Synthetic host tests; firmware runtime unverified |
-| HFS+ | Synthetic H+ tests cover catalog traversal, ASCII case-folded lookup, an extents-overflow B-tree record and a file read crossing inline/overflow extents | Synthetic tests only; genuine Apple volumes untested |
+| HFS+ | Synthetic H+ tests cover catalog traversal, ASCII case-folded lookup, extents overflow, multi-extent reads, wrapper/alternate-header handling, journal safety and 1,024 deterministic metadata mutations under ASan/UBSan | Synthetic tests only; genuine Apple volumes untested |
 | HFSX | Synthetic HX v5 test covers binary case-sensitive catalog comparison | Synthetic tests only |
 | Extents overflow | Bounded lookup for CatalogFile and boot.efi data-fork extents; ExtentsFile itself must be fully inline; 64 extents maximum per fork | Synthetic fixture only; broader genuine-volume coverage required |
-| PE/COFF loader validation | Checks firmware architecture, PE32/PE32+, EFI Application subsystem, header/section bounds and executable entry-point location; OVMF runs production validator on a generated x64 child EFI and verifies IA32 rejection | Synthetic host and OVMF child-image tests; genuine Apple boot.efi files not yet validated |
+| PE/COFF loader validation | Checks firmware architecture, PE32/PE32+, EFI Application subsystem, header/section bounds and executable entry-point location; x64 and IA32 OVMF run the production validator on architecture-matched child EFI images and reject opposite-architecture images | Synthetic host and both OVMF child-image tests; genuine Apple boot.efi files not yet validated |
 | Full Unicode normalization/collation | Not implemented | Unsupported |
 | HFS wrapper | Reads HFS MDB and locates a contiguous embedded HFS+ volume using TN1150 fields; checks allocation-block alignment and outer/inner bounds; read-only | Synthetic valid/invalid wrapper fixtures; genuine Apple wrapper volumes untested |
 | HFS Alternate Volume Header | Recovers from a damaged primary header only when the alternate at the end of an exactly sized volume extent has valid identity and geometry; dirty/inconsistent primary state is never bypassed | Synthetic raw-volume and HFS-wrapper fixtures; genuine Apple volumes untested |
@@ -48,7 +48,7 @@ The BIOS Stage 2 occupies LBA 1-8. This layout is for legacy MBR disks only; LBA
 | OS X 10.8 Mountain Lion | Release-specific EFI handoff and boot cache | Not tested |
 | OS X 10.9 Mavericks | Installed, installer and Recovery paths | Not tested |
 
-No OS X release in this matrix is currently claimed to boot. The generic UEFI LoadImage/StartImage path and GPT/MBR Device Path construction are exercised under OVMF/QEMU using a test child image. No genuine Apple boot.efi has yet been validated or run on real Intel Mac firmware.
+No OS X release in this matrix is currently claimed to boot. The generic UEFI LoadImage/StartImage path, GPT/MBR Device Path construction, architecture-matched PE validation and no-entry keyboard menu path are exercised under both x86_64 and IA32 OVMF/QEMU using test child images. No genuine Apple boot.efi has yet been validated or run on real Intel Mac firmware.
 
 ## Hardware profile coverage
 
