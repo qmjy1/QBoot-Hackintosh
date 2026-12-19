@@ -73,7 +73,6 @@ static int scan_gpt_at(const qboot_partition_disk *disk,
     uint64_t total_blocks, current_lba, backup_lba, first_usable, last_usable;
     uint64_t entry_lba, table_bytes, table_offset, table_end;
     uint64_t usable_start_byte, usable_end_byte, header_offset;
-    size_t reserved_offset;
     int result;
 
     memset(table, 0, sizeof(*table));
