@@ -188,10 +188,12 @@ static EFI_GUID gEfiLoadedImageDevicePathGuid = {
     0xbc62157e, 0x3e33, 0x4fec,
     {0x99, 0x20, 0x2d, 0x3b, 0x36, 0xd7, 0x50, 0xdf}
 };
+#if defined(QBOOT_UEFI_QEMU_TEST)
 static EFI_GUID gEfiSimpleFileSystemGuid = {
     0x964e5b22, 0x6459, 0x11d2,
     {0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b}
 };
+#endif
 static qboot_efi_entry gEntries[QBOOT_MAX_ENTRIES];
 static qboot_partition_table gPartitionTable;
 static u32 gEntryCount;
@@ -302,6 +304,7 @@ static int inspect_device_path(
 static const CHAR16 gBootFilePath[] =
     L"\\System\\Library\\CoreServices\\boot.efi";
 
+#if defined(QBOOT_UEFI_QEMU_TEST)
 static EFI_STATUS append_file_path_node(
     EFI_SYSTEM_TABLE *st,
     const EFI_DEVICE_PATH_PROTOCOL *base_path,
@@ -366,6 +369,8 @@ static EFI_STATUS append_file_path_node(
     *result_size = total_size;
     return EFI_SUCCESS;
 }
+
+#endif
 
 static EFI_STATUS build_boot_device_path(
     EFI_SYSTEM_TABLE *st,
