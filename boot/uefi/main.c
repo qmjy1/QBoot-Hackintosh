@@ -149,6 +149,10 @@ static qboot_efi_entry gEntries[QBOOT_MAX_ENTRIES];
 static qboot_partition_table gPartitionTable;
 static u32 gEntryCount;
 static u32 gBlockIoCount;
+static u32 gLocateStatus;
+static u32 gHandleCount;
+static u32 gProtocolOkCount;
+static u32 gMediaPresentCount;
 static u8 gIoScratch[QBOOT_IO_SCRATCH_SIZE] __attribute__((aligned(4096)));
 
 static void print(EFI_SYSTEM_TABLE *st, const CHAR16 *text) {
@@ -302,6 +306,10 @@ static u32 discover_boot_entries(EFI_SYSTEM_TABLE *st) {
 
     gEntryCount = 0;
     gBlockIoCount = 0;
+    gLocateStatus = 0xFFFFFFFFu;
+    gHandleCount = 0;
+    gProtocolOkCount = 0;
+    gMediaPresentCount = 0;
     if (!bs)
         return 0;
     locate = bs->LocateHandleBuffer;
@@ -310,8 +318,10 @@ static u32 discover_boot_entries(EFI_SYSTEM_TABLE *st) {
     if (!locate || !handle_protocol)
         return 0;
 
-    if (locate(EFI_BY_PROTOCOL, &gEfiBlockIoGuid, (void *)0,
-               &handle_count, &handles) != EFI_SUCCESS || !handles)
+    gLocateStatus = (u32)locate(EFI_BY_PROTOCOL, &gEfiBlockIoGuid, (void *)0,
+                                &handle_count, &handles);
+    gHandleCount = (u32)handle_count;
+    if (gLocateStatus != EFI_SUCCESS || !handles)
         return 0;
 
     for (i = 0; i < handle_count && gEntryCount < QBOOT_MAX_ENTRIES; ++i) {
@@ -327,9 +337,14 @@ static u32 discover_boot_entries(EFI_SYSTEM_TABLE *st) {
         int scan_result;
 
         if (handle_protocol(handles[i], &gEfiBlockIoGuid,
-                            (void **)&bio) != EFI_SUCCESS ||
-            !bio || !bio->Media || !bio->Media->MediaPresent)
+                            (void **)&bio) != EFI_SUCCESS)
             continue;
+        ++gProtocolOkCount;
+        if (!bio || !bio->Media)
+            continue;
+        if (!bio->Media->MediaPresent)
+            continue;
+        ++gMediaPresentCount;
         media = bio->Media;
         shift = power_of_two_shift(media->BlockSize);
         if (shift == 0xFFFFFFFFu || media->BlockSize > 4096u ||
@@ -490,6 +505,21 @@ static void qemu_debug_text(const char *text) {
     }
 }
 
+static void qemu_debug_u32(const char *label, u32 value) {
+    char digits[10];
+    u32 n = 0;
+    qemu_debug_text(label);
+    do {
+        digits[n++] = (char)('0' + (value % 10u));
+        value /= 10u;
+    } while (value && n < sizeof(digits));
+    while (n) {
+        u8 ch = (u8)digits[--n];
+        __asm__ volatile("outb %0, $0xE9" : : "a"(ch));
+    }
+    __asm__ volatile("outb %0, $0xE9" : : "a"((u8)'\n'));
+}
+
 static void qemu_debug_exit(u8 code) {
     __asm__ volatile("outb %0, $0xF4" : : "a"(code));
     for (;;) { }
@@ -554,6 +584,11 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE *system_tab
 
 #if defined(QBOOT_UEFI_QEMU_TEST)
     qemu_debug_text("QBOOT_EFI_DISCOVERY_DONE\\n");
+    qemu_debug_u32("QBOOT_LOCATE_STATUS=", gLocateStatus);
+    qemu_debug_u32("QBOOT_HANDLE_COUNT=", gHandleCount);
+    qemu_debug_u32("QBOOT_PROTOCOL_OK=", gProtocolOkCount);
+    qemu_debug_u32("QBOOT_MEDIA_PRESENT=", gMediaPresentCount);
+    qemu_debug_u32("QBOOT_MEDIA_USABLE=", gBlockIoCount);
     if (gBlockIoCount) {
         qemu_debug_text("QBOOT_BLOCKIO_FOUND\\n");
         if (count == 0) {
