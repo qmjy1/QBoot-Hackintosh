@@ -33,9 +33,10 @@ The current reader is read-only and supports synthetic HFS+ v4/HFSX v5 volumes. 
 1. Validates the volume header, allocation geometry and volume bounds.
 2. Reads the catalog B-tree header and follows linked leaf nodes.
 3. Locates the ASCII path /System/Library/CoreServices/boot.efi and honors the B-tree keyCompareType for ASCII case-folded or binary matching.
-4. Reads the file's data fork through the first eight inline extents.
+4. Resolves matching extents-overflow records for the CatalogFile and the selected boot.efi data fork, bounded to 64 extents per fork.
+5. Reads file data across inline and overflow extents through the read-only storage callback.
 
-The reader does not yet implement extents-overflow B-tree traversal, full Unicode normalization/collation, HFS wrappers or journal replay. It is single-threaded and uses static catalog scratch storage. APFS is outside Phase 2.
+The ExtentsFile B-tree itself must currently be fully described by its inline extents. The reader does not yet implement full Unicode normalization/collation, HFS wrappers or journal-state policy. It is single-threaded and uses static catalog scratch storage. APFS is outside Phase 2.
 
 ## UEFI launch integration
 
