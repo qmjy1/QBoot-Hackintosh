@@ -61,7 +61,7 @@ if violations:
 print("PASS: BIOS Stage 1 source stays within the 8086-compatible register/instruction subset")
 
 stage2_source = (ROOT / "boot/bios/stage2.asm").read_text(encoding="utf-8").lower()
-stage2_startup_raw = stage2_source.split("detect_cpu:", 1)[0]
+stage2_startup_raw = stage2_source.split("wait_key:", 1)[0]
 detect_cpu_full_raw = stage2_source.split("detect_cpu:", 1)[1].split("collect_memory:", 1)[0]
 detect_cpu_prefix_raw = detect_cpu_full_raw.split("; eflags.id must toggle", 1)[0]
 collect_memory_raw = stage2_source.split("collect_memory:", 1)[1].split("scan_disk:", 1)[0]
