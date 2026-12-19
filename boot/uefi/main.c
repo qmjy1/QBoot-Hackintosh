@@ -84,11 +84,11 @@ typedef struct {
 typedef struct EFI_BLOCK_IO_PROTOCOL EFI_BLOCK_IO_PROTOCOL;
 struct EFI_BLOCK_IO_PROTOCOL {
     u64 Revision;
+    EFI_BLOCK_IO_MEDIA *Media;
     EFI_STATUS (EFIAPI *Reset)(EFI_BLOCK_IO_PROTOCOL *, BOOLEAN);
     EFI_STATUS (EFIAPI *ReadBlocks)(EFI_BLOCK_IO_PROTOCOL *, u32, u64, usize, void *);
     EFI_STATUS (EFIAPI *WriteBlocks)(EFI_BLOCK_IO_PROTOCOL *, u32, u64, usize, void *);
     EFI_STATUS (EFIAPI *FlushBlocks)(EFI_BLOCK_IO_PROTOCOL *);
-    EFI_BLOCK_IO_MEDIA *Media;
 };
 
 typedef EFI_STATUS (EFIAPI *EFI_LOCATE_HANDLE_BUFFER)(
