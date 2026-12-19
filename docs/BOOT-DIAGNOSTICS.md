@@ -43,6 +43,22 @@ Cover at least:
 
 If QBoot loses control after handoff and cannot observe the OS failure, it must say: "QBoot handed off control; the subsequent failure was not observable by QBoot." Do not claim a root cause without OS evidence or a captured log.
 
+## Implemented UEFI memory-map diagnostics
+
+The loader queries the firmware memory map for informational discovery only. It allocates a temporary `EfiLoaderData` buffer, validates the returned descriptor size/version and sums `EfiConventionalMemory` pages. It frees the temporary buffer and does **not** call `ExitBootServices`, reserve memory, or change firmware state.
+
+Stable failure stages:
+
+- `MEMORY_MAP_SERVICES_UNAVAILABLE`: required Boot Services function pointers are absent.
+- `MEMORY_MAP_SIZE_QUERY_FAILED`: the initial `GetMemoryMap` size query did not return the expected buffer-too-small result or a valid descriptor size.
+- `MEMORY_MAP_BUFFER_ALLOC_FAILED`: the temporary descriptor buffer could not be allocated.
+- `MEMORY_MAP_DESCRIPTOR_INVALID`: descriptor version, size, count or layout is unsupported/invalid.
+- `MEMORY_MAP_EMPTY`: the firmware returned no descriptors.
+- `MEMORY_MAP_PAGE_TOTAL_OVERFLOW`: summing conventional-memory pages overflowed.
+- `MEMORY_MAP_NO_CONVENTIONAL_MEMORY`: no conventional-memory pages were reported.
+
+On success the loader reports descriptor count and conventional memory in MiB. QEMU tests require a non-empty descriptor map and a non-zero conventional-memory total on both IA32 and x86_64 OVMF.
+
 ## Implemented UEFI storage-discovery diagnostics
 
 The UEFI discovery path reports the affected disk and partition when an Apple_HFS candidate is rejected. Current stage IDs include:

@@ -10,8 +10,8 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 | 8086/286 | Earliest CPU path | Stage 1 instruction subset is restricted; no period hardware test | Unverified |
 | 386/486 | Guarded Stage 2 and EDD path | FLAGS/CPUID guard code; QEMU uses a modern emulated CPU | Physical hardware unverified |
 | x86_64 PC, BIOS | Legacy boot-manager target | QEMU selects and chainloads the second logical partition; cycle, out-of-container EBR link, invalid EBR signature and invalid VBR signature are rejected safely | Emulator only |
-| UEFI IA32 | 32-bit EFI app | IA32 OVMF executes the IA32 QBoot test application, production GPT/MBR Device Path builder, IA32 PE validator, LoadImage/StartImage child and keyboard menu quit path | Generic IA32 OVMF tested; physical firmware unverified |
-| UEFI x86_64 | 64-bit EFI app | x86_64 OVMF executes the x64 QBoot test application, production GPT/MBR Device Path builder, x64 PE validator, LoadImage/StartImage child and keyboard menu quit path | Generic x86_64 OVMF tested; Apple loader and real firmware unverified |
+| UEFI IA32 | 32-bit EFI app | IA32 OVMF executes the IA32 QBoot test application, reads a non-empty UEFI memory map, and exercises the production GPT/MBR Device Path builder, IA32 PE validator, LoadImage/StartImage child and keyboard menu quit path | Generic IA32 OVMF tested; physical firmware unverified |
+| UEFI x86_64 | 64-bit EFI app | x86_64 OVMF executes the x64 QBoot test application, reads a non-empty UEFI memory map, and exercises the production GPT/MBR Device Path builder, x64 PE validator, LoadImage/StartImage child and keyboard menu quit path | Generic x86_64 OVMF tested; Apple loader and real firmware unverified |
 | Intel Mac EFI | Apple firmware adapter | EFI boot path researched; no actual Mac model tested | Unverified |
 | Apple Silicon | Separate architecture/security study | Not part of x86 boot core | Out of scope |
 | PowerPC Mac | Historical architecture | Not part of initial project | Out of scope |

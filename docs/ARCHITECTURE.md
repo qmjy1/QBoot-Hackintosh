@@ -19,7 +19,7 @@ QBoot-Hackintosh is a boot manager. It discovers boot choices, presents selectio
 ### UEFI IA32 and x86_64
 
 - IA32 and x86_64 are separate freestanding PE/COFF EFI applications.
-- The application enumerates Block I/O handles. The adapter reads logical blocks through an aligned bounded scratch buffer.
+- The application first queries GetMemoryMap for a read-only summary of descriptor count and conventional memory, frees its temporary buffer, and continues without ExitBootServices. It then enumerates Block I/O handles. The adapter reads logical blocks through an aligned bounded scratch buffer.
 - The portable partition parser validates primary or backup GPT headers and the complete partition-entry-array CRC, rejects overlapping GPT/MBR ranges, or enumerates primary MBR and bounded EBR logical entries. It recognizes Apple_HFS GPT GUIDs and legacy MBR type 0xAF. Block sizes from 512 bytes through 4 KiB are handled using power-of-two shifts and bounded byte offsets.
 - Apple_HFS partition candidates are passed to the read-only HFS+ reader. The menu lists volumes where the expected CoreServices/boot.efi path is found.
 - Selecting a candidate reads the data fork into an EFI pool and validates the PE/COFF image before handoff. The validator checks the matching firmware machine (IA32 or x86_64), PE32/PE32+ optional-header type, EFI Application subsystem, image/header bounds, section alignment/ranges/overlap and that the entry point is backed by an executable section.
