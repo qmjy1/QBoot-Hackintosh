@@ -32,6 +32,7 @@ def main() -> int:
         (ROOT / "core" / "hfsplus.c", "hfsplus.obj"),
         (ROOT / "core" / "partition.c", "partition.obj"),
         (ROOT / "core" / "memory.c", "memory.obj"),
+        (ROOT / "core" / "pe.c", "pe.obj"),
     )
 
     for name, target, machine, entry, expected_machine in targets:

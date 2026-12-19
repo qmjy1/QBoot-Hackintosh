@@ -4,6 +4,7 @@
 #endif
 #include "../../core/hfsplus.h"
 #include "../../core/partition.h"
+#include "../../core/pe.h"
 #include <string.h>
 
 typedef unsigned char u8;
@@ -739,6 +740,8 @@ static EFI_STATUS boot_entry(
     usize exit_data_size = 0;
     CHAR16 *exit_data = (CHAR16 *)0;
     EFI_STATUS status;
+    qboot_pe_info pe_info;
+    int pe_result;
 
     if (!bs || !entry)
         return (EFI_STATUS)2;
@@ -802,6 +805,32 @@ static EFI_STATUS boot_entry(
         print(st, L"QBOOT_STAGE=BOOT_IMAGE_READ_FAILED\r\n");
         return (EFI_STATUS)2;
     }
+
+#if defined(__x86_64__)
+    pe_result = qboot_pe_validate(
+        image_buffer, image_size, QBOOT_PE_MACHINE_X64, &pe_info);
+#elif defined(__i386__)
+    pe_result = qboot_pe_validate(
+        image_buffer, image_size, QBOOT_PE_MACHINE_I386, &pe_info);
+#else
+    pe_result = QBOOT_PE_E_MACHINE;
+#endif
+    if (pe_result != QBOOT_PE_OK) {
+        (void)free_pool(image_buffer);
+        (void)free_pool(device_path);
+        if (pe_result == QBOOT_PE_E_MACHINE)
+            print(st, L"ERROR: boot.efi architecture does not match this EFI application.\r\n");
+        else if (pe_result == QBOOT_PE_E_SUBSYSTEM)
+            print(st, L"ERROR: boot.efi is not an EFI Application (subsystem 10).\r\n");
+        else
+            print(st, L"ERROR: boot.efi has an invalid or truncated PE/COFF image.\r\n");
+        print(st, L"QBOOT_STAGE=PE_VALIDATION_FAILED\r\n");
+        print(st, L"QBOOT_PE_STATUS=");
+        print_u32(st, (u32)(-pe_result));
+        print(st, L"\r\n");
+        return (EFI_STATUS)2;
+    }
+    print(st, L"boot.efi PE/COFF architecture, EFI subsystem and sections validated.\r\n");
 
     print(st, L"Loading boot.efi with its source device path...\r\n");
     status = load_image(0, parent_image, device_path,

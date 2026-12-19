@@ -28,6 +28,11 @@ def main() -> int:
             ROOT / "core" / "partition.c",
             ROOT / "tests" / "test_partition.c",
         ),
+        (
+            "test-pe",
+            ROOT / "core" / "pe.c",
+            ROOT / "tests" / "test_pe.c",
+        ),
     )
     for name, source, test in suites:
         output = build_dir / name
