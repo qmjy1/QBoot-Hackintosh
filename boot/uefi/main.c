@@ -766,9 +766,9 @@ static EFI_STATUS boot_entry(
     (void)device_path_size;
     if (status != EFI_SUCCESS || !device_path) {
         if (status == (EFI_STATUS)3)
-            print(st, L"ERROR: this logical MBR partition cannot be represented by a standard UEFI Hard Drive Device Path (MBR slots 1-4 only).\\r\\n");
+            print(st, L"ERROR: this logical MBR partition cannot be represented by a standard UEFI Hard Drive Device Path (MBR slots 1-4 only).\r\n");
         else
-            print(st, L"ERROR: cannot construct a valid source device path for this boot volume.\\r\\n");
+            print(st, L"ERROR: cannot construct a valid source device path for this boot volume.\r\n");
         print(st, L"QBOOT_STAGE=DEVICE_PATH_BUILD_FAILED\r\n");
         return status ? status : (EFI_STATUS)2;
     }
@@ -827,9 +827,9 @@ static EFI_STATUS boot_entry(
         print(st, L"QBOOT_STAGE=PE_VALIDATION_FAILED\r\n");
         print(st, L"QBOOT_PE_STATUS=");
         print_u32(st, (u32)(-pe_result));
-        print(st, L"\\r\\nQBOOT_PE_STAGE=");
+        print(st, L"\r\nQBOOT_PE_STAGE=");
         print_u32(st, pe_info.failure_stage);
-        print(st, L"\\r\\n");
+        print(st, L"\r\n");
         return (EFI_STATUS)2;
     }
     print(st, L"boot.efi PE/COFF architecture, EFI subsystem and sections validated.\r\n");
