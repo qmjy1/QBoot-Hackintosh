@@ -516,7 +516,7 @@ static void report_hfs_candidate_failure(
         print_u32(st, (u32)(-result));
         print(st, L")");
     }
-    print(st, L"\\r\\n");
+    print(st, L"\r\n");
 }
 
 static int add_hfs_entry(
@@ -626,7 +626,7 @@ static int add_hfs_entry(
     print_u32(st, disk_number);
     print(st, L", partition ");
     print_u32(st, entry->PartitionNumber);
-    print(st, L"\\r\\n");
+    print(st, L"\r\n");
     return 1;
 }
 
