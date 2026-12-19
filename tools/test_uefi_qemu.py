@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import time
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -109,6 +110,8 @@ def main() -> int:
     required_markers = (
         "QBOOT_UEFI_TEST_PASS",
         "QBOOT_MEMORY_MAP_PASS",
+        "QBOOT_MEMORY_MAP_DESCRIPTORS=",
+        "QBOOT_MEMORY_MAP_CONVENTIONAL_MB=",
         "QBOOT_UEFI_MENU_RENDERED",
         "QBOOT_UEFI_MENU_EXITED",
         "QBOOT_TEST_GPT_HARDDRIVE_NODE_PASS",
@@ -122,6 +125,9 @@ def main() -> int:
         "QBOOT_CHILD_EFI_RAN",
     )
     missing = [marker for marker in required_markers if marker not in debug_output]
+    memory_mb = re.search(r"QBOOT_MEMORY_MAP_CONVENTIONAL_MB=(\d+)", debug_output)
+    if not memory_mb or int(memory_mb.group(1)) <= 0:
+        missing.append("non-zero conventional-memory total")
     if return_code != 33 or missing:
         print(f"FAIL: OVMF test exited with {return_code}")
         if missing:

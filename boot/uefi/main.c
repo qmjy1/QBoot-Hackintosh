@@ -308,7 +308,7 @@ static int discover_memory_map(EFI_SYSTEM_TABLE *st) {
         print(st, L"ERROR: UEFI GetMemoryMap did not return a valid required size.\r\n");
         print(st, L"QBOOT_STAGE=MEMORY_MAP_SIZE_QUERY_FAILED\r\n");
         print(st, L"QBOOT_EFI_STATUS=");
-        print_u32(st, (u32)status);
+        print_u64(st, (u64)status);
         print(st, L"\r\n");
         return 0;
     }
@@ -319,7 +319,7 @@ static int discover_memory_map(EFI_SYSTEM_TABLE *st) {
         print(st, L"ERROR: cannot allocate a buffer for the UEFI memory map.\r\n");
         print(st, L"QBOOT_STAGE=MEMORY_MAP_BUFFER_ALLOC_FAILED\r\n");
         print(st, L"QBOOT_EFI_STATUS=");
-        print_u32(st, (u32)status);
+        print_u64(st, (u64)status);
         print(st, L"\r\n");
         return 0;
     }
@@ -334,7 +334,7 @@ static int discover_memory_map(EFI_SYSTEM_TABLE *st) {
         print(st, L"ERROR: UEFI memory map has an unsupported or invalid descriptor layout.\r\n");
         print(st, L"QBOOT_STAGE=MEMORY_MAP_DESCRIPTOR_INVALID\r\n");
         print(st, L"QBOOT_EFI_STATUS=");
-        print_u32(st, (u32)status);
+        print_u64(st, (u64)status);
         print(st, L"\r\n");
         return 0;
     }
@@ -355,6 +355,12 @@ static int discover_memory_map(EFI_SYSTEM_TABLE *st) {
     }
 
     descriptor_count = map_size / descriptor_size;
+    if (!descriptor_count) {
+        (void)free_pool(map);
+        print(st, L"ERROR: UEFI memory map contains no descriptors.\r\n");
+        print(st, L"QBOOT_STAGE=MEMORY_MAP_EMPTY\r\n");
+        return 0;
+    }
     for (i = 0; i < descriptor_count; ++i) {
         const u8 *descriptor = map + i * descriptor_size;
         u32 type = read_le32(descriptor);
@@ -372,7 +378,12 @@ static int discover_memory_map(EFI_SYSTEM_TABLE *st) {
     }
 
     (void)free_pool(map);
-    print(st, L"UEFI memory map descriptors: ");
+    if (!conventional_pages) {
+        print(st, L"ERROR: UEFI memory map reported no conventional memory pages.\r\n");
+        print(st, L"QBOOT_STAGE=MEMORY_MAP_NO_CONVENTIONAL_MEMORY\r\n");
+        return 0;
+    }
+    print(st, L"UEFI memory map descriptors: 
     print_u32(st, (u32)descriptor_count);
     print(st, L", conventional memory: ");
     print_u64(st, conventional_pages / 256u);
