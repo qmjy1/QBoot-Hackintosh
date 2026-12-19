@@ -61,12 +61,19 @@ if violations:
 print("PASS: BIOS Stage 1 source stays within the 8086-compatible register/instruction subset")
 
 stage2_source = (ROOT / "boot/bios/stage2.asm").read_text(encoding="utf-8").lower()
-stage2_startup = stage2_source.split("detect_cpu:", 1)[0]
-detect_cpu_full = stage2_source.split("detect_cpu:", 1)[1].split("collect_memory:", 1)[0]
-detect_cpu_prefix = detect_cpu_full.split("; eflags.id must toggle", 1)[0]
-collect_memory = stage2_source.split("collect_memory:", 1)[1].split("scan_disk:", 1)[0]
-scan_disk = stage2_source.split("scan_disk:", 1)[1].split(".done:", 1)[0]
-menu_input = stage2_source.split("wait_key:", 1)[1].split("select_partition:", 1)[0]
+stage2_startup_raw = stage2_source.split("detect_cpu:", 1)[0]
+detect_cpu_full_raw = stage2_source.split("detect_cpu:", 1)[1].split("collect_memory:", 1)[0]
+detect_cpu_prefix_raw = detect_cpu_full_raw.split("; eflags.id must toggle", 1)[0]
+collect_memory_raw = stage2_source.split("collect_memory:", 1)[1].split("scan_disk:", 1)[0]
+scan_disk_raw = stage2_source.split("scan_disk:", 1)[1].split(".done:", 1)[0]
+menu_input_raw = stage2_source.split("wait_key:", 1)[1].split("select_partition:", 1)[0]
+strip_asm_comments = lambda text: re.sub(r";[^\\n]*", "", text)
+stage2_startup = strip_asm_comments(stage2_startup_raw)
+detect_cpu_full = strip_asm_comments(detect_cpu_full_raw)
+detect_cpu_prefix = strip_asm_comments(detect_cpu_prefix_raw)
+collect_memory = strip_asm_comments(collect_memory_raw)
+scan_disk = strip_asm_comments(scan_disk_raw)
+menu_input = strip_asm_comments(menu_input_raw)
 post386_pattern = r"\b(?:eax|ebx|ecx|edx|esi|edi|ebp|esp|eip)\b|\b(?:movzx|movsx|pushad|popad|pushfd|popfd|cpuid|invlpg|rdmsr|wrmsr)\b"
 
 def guarded_before_post386(section: str, gate_pattern: str) -> bool:
