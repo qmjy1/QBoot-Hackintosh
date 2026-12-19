@@ -270,7 +270,7 @@ int main(void) {
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
-    put16(image + 11 * 512 + 10, 0); /* Remove the overflow record. */
+    put32(image + 11 * 512 + 18, 20); /* Valid overflow entry for another file ID. */
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_UNSUPPORTED);
 
