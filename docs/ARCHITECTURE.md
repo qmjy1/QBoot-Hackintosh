@@ -31,13 +31,14 @@ QBoot-Hackintosh is a boot manager. It discovers boot choices, presents selectio
 
 ### Partition tables
 
-The partition module parses primary MBR entries, EBR logical chains (types 0x05/0x0F/0x85) and GPT tables through a read-only byte-range callback. EBR traversal is bounded to 32 records and detects loops, invalid links, out-of-range entries and overlaps. GPT primary and backup headers and the complete entry-array CRC are checked; a valid backup table can recover discovery when the primary header is damaged. Overlapping partitions and zero unique GPT GUIDs are rejected. Logical block sizes from 512 bytes to 4 KiB are supported. This portable parser is connected to UEFI Block I/O, but BIOS Stage 2 still lists only primary MBR entries.
+The partition module parses primary MBR entries, EBR logical chains (types 0x05/0x0F/0x85) and GPT tables through a read-only byte-range callback. EBR traversal is bounded to 32 records and detects loops, invalid links, out-of-range entries and overlaps. GPT primary and backup headers and the complete entry-array CRC are checked; a valid backup table can recover discovery when the primary header is damaged. Overlapping partitions and zero unique GPT GUIDs are rejected. Logical block sizes from 512 bytes to 4 KiB are supported. This portable parser is connected to UEFI Block I/O. BIOS Stage 2 has an independent bounded EBR traversal and can list/chainload primary and logical MBR entries, with a four-entry menu cap.
 
 ### HFS+ / HFSX
 
 The HFS+ reader is firmware-independent. Its storage contract is a read-only byte-range callback.
 
 It currently:
+- Recognizes an HFS MDB (`0x4244`) wrapper and locates a contiguous embedded HFS+ volume using `drAlBlSt`, `drAlBlkSiz`, `drEmbedSigWord` and `drEmbedExtent`; validates wrapper allocation geometry and embedded extent against the outer partition before switching to the inner volume offset.
 - Validates HFS+ version 4 and HFSX version 5 volume headers, allocation block size and volume bounds.
 - Reads the catalog and extents-overflow B-tree headers and follows linked leaf nodes.
 - Locates the ASCII path /System/Library/CoreServices/boot.efi and honors the catalog B-tree key comparison type for ASCII case-folded or binary matching.
@@ -46,7 +47,7 @@ It currently:
 
 Journal safety: the volume header's journaled, cleanly-unmounted and inconsistent flags are recorded. A journaled volume is scanned only when marked cleanly unmounted; dirty journaled or inconsistent volumes return an unsupported result. QBoot never replays the journal or writes to the volume.
 
-Not yet implemented: complete Unicode normalization/collation, HFS wrapper support, journal replay, APFS, and a live BIOS HFS+ block-device adapter. The ExtentsFile fork itself must currently be fully represented by inline extents. Catalog scratch storage is static, so this parser is single-threaded and non-reentrant.
+Not yet implemented: complete Unicode normalization/collation, non-HFS+ wrapper embedded types, journal replay, APFS, and a live BIOS HFS+ block-device adapter. The ExtentsFile fork itself must currently be fully represented by inline extents. Catalog scratch storage is static, so this parser is single-threaded and non-reentrant.
 
 ## CPU compatibility
 

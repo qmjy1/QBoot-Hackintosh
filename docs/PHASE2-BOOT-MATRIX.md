@@ -36,7 +36,7 @@ The current reader is read-only and supports synthetic HFS+ v4/HFSX v5 volumes. 
 4. Resolves matching extents-overflow records for the CatalogFile and the selected boot.efi data fork, bounded to 64 extents per fork.
 5. Reads file data across inline and overflow extents through the read-only storage callback.
 
-The ExtentsFile B-tree itself must currently be fully described by its inline extents. The reader records the journaled, cleanly-unmounted and inconsistent volume flags; it refuses dirty journaled or inconsistent volumes and never replays/writes the journal. Full Unicode normalization/collation and HFS wrapper handling remain unimplemented. It is single-threaded and uses static catalog scratch storage. APFS is outside Phase 2.
+The ExtentsFile B-tree itself must currently be fully described by its inline extents. The reader recognizes the HFS MDB wrapper layout defined by Apple's TN1150 and resolves the contiguous embedded HFS+ volume using `drAlBlSt`, `drAlBlkSiz` and `drEmbedExtent`; all wrapper and embedded ranges are checked against the enclosing partition. It refuses unknown embedded-volume signatures and never writes to the wrapper. The reader also records the journaled, cleanly-unmounted and inconsistent flags; it refuses dirty journaled or inconsistent volumes and never replays/writes the journal. Full Unicode normalization/collation remains unimplemented. It is single-threaded and uses static catalog scratch storage. APFS is outside Phase 2.
 
 ## UEFI launch integration
 
