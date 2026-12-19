@@ -20,7 +20,12 @@ jobs:
       - name: Install build and emulator tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes nasm qemu-system-x86 clang lld ovmf ovmf-ia32
+          sudo apt-get install --yes nasm qemu-system-x86 clang lld ovmf
+          # Ubuntu 26.04 runners no longer publish ovmf-ia32 in their own suite.
+          # Pull only the architecture-independent firmware package from Noble LTS.
+          echo 'deb [arch=amd64] https://archive.ubuntu.com/ubuntu noble-updates universe' | sudo tee /etc/apt/sources.list.d/qboot-ovmf-ia32.list
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ovmf-ia32
       - name: Validate source layout
         run: make check
       - name: Test portable filesystem and partition core
