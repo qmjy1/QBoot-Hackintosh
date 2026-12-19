@@ -43,6 +43,20 @@ Cover at least:
 
 If QBoot loses control after handoff and cannot observe the OS failure, it must say: "QBoot handed off control; the subsequent failure was not observable by QBoot." Do not claim a root cause without OS evidence or a captured log.
 
+## Implemented UEFI storage-discovery diagnostics
+
+The UEFI discovery path reports the affected disk and partition when an Apple_HFS candidate is rejected. Current stage IDs include:
+
+- `PARTITION_RANGE_INVALID`: candidate byte range is outside the discovered disk.
+- `HFS_VOLUME_OPEN_FAILED`: the candidate did not pass HFS+/HFSX volume validation; the numeric HFS status is included.
+- `BOOT_FILE_DISCOVERY_FAILED`: the catalog could not locate the expected CoreServices loader; the numeric HFS status is included.
+- `BOOT_IMAGE_SIZE_INVALID`: the discovered data fork is empty, too large or not representable by the firmware application.
+- `BOOT_IMAGE_HEADER_READ_FAILED`: the loader header could not be read from its HFS+ extents.
+- `BOOT_IMAGE_NOT_PE`: the discovered file does not begin with a PE/COFF DOS signature.
+- `BOOT_FILE_METADATA_INVALID`: the catalog record lacks required file/fork metadata.
+
+The displayed HFS status is the absolute value of the internal result: 1 = I/O failure, 2 = invalid structure or bounds, 3 = unsupported feature/state, 4 = expected file not found, 5 = not an HFS+/HFSX volume. A disk-level partition scan failure reports the absolute partition-parser status. These codes identify the observed failure class; they do not imply that the disk or macOS installation is irreparably damaged.
+
 ## Implemented PE/COFF validation stage codes
 
 The current UEFI loader emits `QBOOT_STAGE=PE_VALIDATION_FAILED`, a stable internal error value in `QBOOT_PE_STATUS`, and the validator stage in `QBOOT_PE_STAGE`. Stage numbers are part of the diagnostic contract and must not be renumbered after release:

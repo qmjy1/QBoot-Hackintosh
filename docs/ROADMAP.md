@@ -18,6 +18,7 @@
 - [x] Add bounded EBR logical-partition traversal, partition-overlap rejection and 512-byte/4-KiB logical-block bounds checks to the portable parser.
 - [x] Add BIOS QEMU and portable host regression tests.
 - [x] Connect UEFI Block I/O to partition and HFS+ discovery.
+- [x] Report rejected disk/partition candidates with a stable UEFI discovery stage and underlying HFS status.
 - [x] Add a UEFI keyboard menu and LoadImage/StartImage call path.
 - [x] Extend BIOS Stage 2 menu and chainloader to enumerate EBR logical partitions with bounded traversal, cycle detection and 32-record limit.
 - [ ] Perform broader physical BIOS validation.
