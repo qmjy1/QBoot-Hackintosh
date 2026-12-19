@@ -15,7 +15,7 @@
 - [ ] Define safe chainload and handoff interfaces.
 - [ ] Record results by firmware, CPU generation and test environment.
 
-**Current limitation:** the BIOS prototype displays a menu but has no disk/partition discovery, filesystem access, OS loader or chainload implementation. Adding the QEMU test to CI does not count as a passing test until a workflow run reports success.
+**Current limitation:** the BIOS prototype displays a menu but has no disk/partition discovery, filesystem access, OS loader or chainload implementation. The QEMU boot/menu smoke test passed in GitHub Actions on 2026-12-19 (commit 4223964438936614fc37ac9ee46c0b614abecc8e); this validates the emulator path only, not physical BIOS hardware or macOS boot.
 
 **Exit criteria:** repeatable boot into the QBoot menu on documented BIOS and UEFI targets, safe fallback behavior and no unsupported instruction execution in early boot.
 
