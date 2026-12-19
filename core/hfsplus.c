@@ -41,6 +41,22 @@ static uint64_t fork_described_blocks(const qboot_hfsplus_fork *fork) {
     return total;
 }
 
+static int extent_overlaps_existing(const qboot_hfsplus_fork *fork,
+                                       uint32_t start_block,
+                                       uint32_t block_count) {
+    uint64_t end_block = (uint64_t)start_block + block_count;
+    uint32_t i;
+    for (i = 0; i < fork->extent_count; ++i) {
+        uint64_t existing_end =
+            (uint64_t)fork->extents[i].start_block +
+            fork->extents[i].block_count;
+        if ((uint64_t)start_block < existing_end &&
+            (uint64_t)fork->extents[i].start_block < end_block)
+            return 1;
+    }
+    return 0;
+}
+
 static int parse_fork(const uint8_t *raw, uint32_t volume_blocks,
                       qboot_hfsplus_fork *fork) {
     uint64_t described = 0;
@@ -58,7 +74,8 @@ static int parse_fork(const uint8_t *raw, uint32_t volume_blocks,
             continue;
         }
         if (empty_seen || !start || !count ||
-            !add_u64(start, count, &end) || end > volume_blocks)
+            !add_u64(start, count, &end) || end > volume_blocks ||
+            extent_overlaps_existing(fork, start, count))
             return QBOOT_HFS_E_INVALID;
         if (fork->extent_count >= QBOOT_HFSPLUS_MAX_EXTENTS)
             return QBOOT_HFS_E_INVALID;
@@ -237,6 +254,7 @@ static int resolve_fork_overflow(const qboot_hfsplus_volume *v,
                 if (empty_seen || !first || !count ||
                     !add_u64(first, count, &extent_end) ||
                     extent_end > v->total_allocation_blocks ||
+                    extent_overlaps_existing(fork, first, count) ||
                     fork->extent_count >= QBOOT_HFSPLUS_MAX_EXTENTS)
                     return QBOOT_HFS_E_INVALID;
                 if (described + count > fork->total_blocks)

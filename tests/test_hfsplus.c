@@ -141,6 +141,17 @@ int main(void) {
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_NOT_HFS);
 
     make_test_image();
+    put32(image + 11 * 512 + 26, 6); /* Overlaps the inline boot.efi extent. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
+
+    make_test_image();
+    put32(image + 11 * 512 + 26, 15);
+    put32(image + 11 * 512 + 30, 2); /* Runs past the volume's allocation blocks. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
+
+    make_test_image();
     put16(image + 1024, 0x4858);
     put16(image + 1026, 5);
     image[4 * 512 + 51] = 0xBC;
@@ -185,6 +196,7 @@ int main(void) {
     puts("PASS: HFSX binary case-sensitive catalog lookup");
     puts("PASS: extents-overflow B-tree resolution for boot.efi data fork");
     puts("PASS: read-only multi-extent data-fork reads and invalid-volume rejection");
+    puts("PASS: overlapping and out-of-volume extents are rejected");
     puts("PASS: journaled-volume clean-unmount and inconsistent-volume safety policy");
     return 0;
 }
