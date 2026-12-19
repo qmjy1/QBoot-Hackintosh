@@ -25,7 +25,7 @@ def main() -> int:
 
     targets = (
         ("x86_64", "x86_64-pc-windows-msvc", "x64", "efi_main"),
-        ("ia32", "i686-pc-windows-msvc", "x86", "_efi_main"),
+        ("ia32", "i686-pc-windows-msvc", "x86", "efi_main"),
     )
     for name, target, machine, entry in targets:
         out_dir = ROOT / "build" / "uefi" / name

@@ -8,6 +8,11 @@ typedef usize EFI_STATUS;
 typedef void *EFI_HANDLE;
 typedef u16 CHAR16;
 typedef u8 BOOLEAN;
+#if defined(__i386__)
+#define EFIAPI __attribute__((stdcall))
+#else
+#define EFIAPI
+#endif
 
 typedef struct {
     u32 Data1;
@@ -28,8 +33,8 @@ typedef struct EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL;
 typedef struct EFI_SIMPLE_TEXT_INPUT_PROTOCOL EFI_SIMPLE_TEXT_INPUT_PROTOCOL;
 
 struct EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL {
-    EFI_STATUS (*Reset)(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *, BOOLEAN);
-    EFI_STATUS (*OutputString)(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *, CHAR16 *);
+    EFI_STATUS (EFIAPI *Reset)(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *, BOOLEAN);
+    EFI_STATUS (EFIAPI *OutputString)(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *, CHAR16 *);
     void *TestString;
     void *QueryMode;
     void *SetMode;
@@ -47,7 +52,7 @@ typedef struct {
 
 struct EFI_SIMPLE_TEXT_INPUT_PROTOCOL {
     EFI_STATUS (*Reset)(EFI_SIMPLE_TEXT_INPUT_PROTOCOL *, BOOLEAN);
-    EFI_STATUS (*ReadKeyStroke)(EFI_SIMPLE_TEXT_INPUT_PROTOCOL *, EFI_INPUT_KEY *);
+    EFI_STATUS (EFIAPI *ReadKeyStroke)(EFI_SIMPLE_TEXT_INPUT_PROTOCOL *, EFI_INPUT_KEY *);
     void *WaitForKey;
 };
 
@@ -61,7 +66,6 @@ typedef struct {
     u8 Padding[3];
     u32 BlockSize;
     u32 IoAlign;
-    u32 AlignmentPadding;
     u64 LastBlock;
     u64 LowestAlignedLba;
     u32 LogicalBlocksPerPhysicalBlock;
@@ -72,16 +76,16 @@ typedef struct EFI_BLOCK_IO_PROTOCOL EFI_BLOCK_IO_PROTOCOL;
 struct EFI_BLOCK_IO_PROTOCOL {
     u64 Revision;
     EFI_STATUS (*Reset)(EFI_BLOCK_IO_PROTOCOL *, BOOLEAN);
-    EFI_STATUS (*ReadBlocks)(EFI_BLOCK_IO_PROTOCOL *, u32, u64, usize, void *);
-    EFI_STATUS (*WriteBlocks)(EFI_BLOCK_IO_PROTOCOL *, u32, u64, usize, void *);
-    EFI_STATUS (*FlushBlocks)(EFI_BLOCK_IO_PROTOCOL *);
+    EFI_STATUS (EFIAPI *ReadBlocks)(EFI_BLOCK_IO_PROTOCOL *, u32, u64, usize, void *);
+    EFI_STATUS (EFIAPI *WriteBlocks)(EFI_BLOCK_IO_PROTOCOL *, u32, u64, usize, void *);
+    EFI_STATUS (EFIAPI *FlushBlocks)(EFI_BLOCK_IO_PROTOCOL *);
     EFI_BLOCK_IO_MEDIA *Media;
 };
 
-typedef EFI_STATUS (*EFI_LOCATE_HANDLE_BUFFER)(
+typedef EFI_STATUS (EFIAPI *EFI_LOCATE_HANDLE_BUFFER)(
     u32, EFI_GUID *, void *, usize *, EFI_HANDLE **);
-typedef EFI_STATUS (*EFI_HANDLE_PROTOCOL)(EFI_HANDLE, EFI_GUID *, void **);
-typedef EFI_STATUS (*EFI_WAIT_FOR_EVENT)(usize, void **, usize *);
+typedef EFI_STATUS (EFIAPI *EFI_HANDLE_PROTOCOL)(EFI_HANDLE, EFI_GUID *, void **);
+typedef EFI_STATUS (EFIAPI *EFI_WAIT_FOR_EVENT)(usize, void **, usize *);
 
 typedef struct {
     EFI_TABLE_HEADER Hdr;
@@ -192,7 +196,7 @@ static void wait_for_exit(EFI_SYSTEM_TABLE *st) {
     }
 }
 
-EFI_STATUS efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE *system_table) {
+EFI_STATUS EFIAPI efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE *system_table) {
     u32 disks;
     (void)image_handle;
     if (!system_table || !system_table->ConOut)
