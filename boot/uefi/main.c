@@ -1,4 +1,7 @@
 /* QBoot UEFI boot manager prototype: GPT/MBR + HFS+ boot.efi discovery. */
+#if defined(QBOOT_UEFI_QEMU_TEST)
+#include "qboot_test_child_image.h"
+#endif
 #include "../../core/hfsplus.h"
 #include "../../core/partition.h"
 #include <string.h>
