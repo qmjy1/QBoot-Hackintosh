@@ -301,8 +301,11 @@ scan_disk:
 .next:
     inc byte [primary_index]
     add si, 16
-    loop .next_entry
+    dec cx
+    jz .primary_entries_done
+    jmp near .next_entry
 
+.primary_entries_done:
     cmp byte [has_extended], 1
     jne .report
     call scan_ebr_chain
