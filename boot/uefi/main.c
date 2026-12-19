@@ -482,6 +482,20 @@ static EFI_STATUS boot_entry(
 
 static EFI_HANDLE gParentImage;
 
+#if defined(QBOOT_UEFI_QEMU_TEST)
+static void qemu_debug_text(const char *text) {
+    while (*text) {
+        u8 value = (u8)*text++;
+        __asm__ volatile("outb %0, $0xE9" : : "a"(value));
+    }
+}
+
+static void qemu_debug_exit(u8 code) {
+    __asm__ volatile("outb %0, $0xF4" : : "a"(code));
+    for (;;) { }
+}
+#endif
+
 static void show_boot_menu(EFI_SYSTEM_TABLE *st) {
     u32 i;
     u16 key;
@@ -515,6 +529,9 @@ static void show_boot_menu(EFI_SYSTEM_TABLE *st) {
 
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE *system_table) {
     u32 count;
+#if defined(QBOOT_UEFI_QEMU_TEST)
+    qemu_debug_text("QBOOT_EFI_ENTRY\\n");
+#endif
     if (!system_table || !system_table->ConOut)
         return (EFI_STATUS)2;
     gParentImage = image_handle;
@@ -536,12 +553,18 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE *system_tab
     print(system_table, L"\r\n");
 
 #if defined(QBOOT_UEFI_QEMU_TEST)
-    /* The dedicated OVMF test build signals success only after Block I/O discovery. */
-    if (gBlockIoCount && count == 0) {
-        __asm__ volatile("outb %0, $0xF4" : : "a"((u8)0x10));
+    qemu_debug_text("QBOOT_EFI_DISCOVERY_DONE\\n");
+    if (gBlockIoCount) {
+        qemu_debug_text("QBOOT_BLOCKIO_FOUND\\n");
+        if (count == 0) {
+            qemu_debug_text("QBOOT_UEFI_TEST_PASS\\n");
+            qemu_debug_exit(0x10);
+        }
+    } else {
+        qemu_debug_text("QBOOT_BLOCKIO_NONE\\n");
     }
-    __asm__ volatile("outb %0, $0xF4" : : "a"((u8)0x11));
-    for (;;) { }
+    qemu_debug_text("QBOOT_UEFI_TEST_FAIL\\n");
+    qemu_debug_exit(0x11);
 #endif
 
     show_boot_menu(system_table);
