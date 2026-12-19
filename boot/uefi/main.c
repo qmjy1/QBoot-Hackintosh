@@ -127,6 +127,10 @@ typedef EFI_STATUS (EFIAPI *EFI_LOCATE_DEVICE_PATH)(
 typedef EFI_STATUS (EFIAPI *EFI_WAIT_FOR_EVENT)(usize, void **, usize *);
 typedef EFI_STATUS (EFIAPI *EFI_ALLOCATE_POOL)(u32, usize, void **);
 typedef EFI_STATUS (EFIAPI *EFI_FREE_POOL)(void *);
+typedef EFI_STATUS (EFIAPI *EFI_GET_MEMORY_MAP)(
+    usize *, void *, usize *, usize *, u32 *);
+#define EFI_ERROR_BIT ((EFI_STATUS)1u << (sizeof(EFI_STATUS) * 8u - 1u))
+#define EFI_BUFFER_TOO_SMALL (EFI_ERROR_BIT | (EFI_STATUS)5u)
 typedef EFI_STATUS (EFIAPI *EFI_LOAD_IMAGE)(
     BOOLEAN, EFI_HANDLE, void *, void *, usize, EFI_HANDLE *);
 typedef EFI_STATUS (EFIAPI *EFI_START_IMAGE)(EFI_HANDLE, usize *, CHAR16 **);
@@ -228,6 +232,21 @@ static void print_u32(EFI_SYSTEM_TABLE *st, u32 value) {
     }
 }
 
+static void print_u64(EFI_SYSTEM_TABLE *st, u64 value) {
+    CHAR16 digits[21];
+    usize count = 0;
+    do {
+        digits[count++] = (CHAR16)('0' + (u32)(value % 10u));
+        value /= 10u;
+    } while (value && count < 20u);
+    while (count) {
+        CHAR16 one[2];
+        one[0] = digits[--count];
+        one[1] = 0;
+        print(st, one);
+    }
+}
+
 static unsigned power_of_two_shift(u32 value) {
     unsigned shift = 0;
     if (value < 512u || (value & (value - 1u)) != 0)
@@ -251,6 +270,120 @@ static u16 read_le16(const u8 *p) {
 static u32 read_le32(const u8 *p) {
     return (u32)p[0] | ((u32)p[1] << 8) |
            ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+
+static int discover_memory_map(EFI_SYSTEM_TABLE *st) {
+    EFI_BOOT_SERVICES *bs;
+    EFI_GET_MEMORY_MAP get_memory_map;
+    EFI_ALLOCATE_POOL allocate_pool;
+    EFI_FREE_POOL free_pool;
+    EFI_STATUS status;
+    usize map_size = 0;
+    usize map_key = 0;
+    usize descriptor_size = 0;
+    usize allocated_size;
+    u32 version = 0;
+    u8 *map = (u8 *)0;
+    u64 conventional_pages = 0;
+    usize descriptor_count;
+    usize i;
+    usize pages_offset;
+
+    if (!st || !st->BootServices)
+        return 0;
+    bs = st->BootServices;
+    get_memory_map = (EFI_GET_MEMORY_MAP)bs->Slots[4];
+    allocate_pool = (EFI_ALLOCATE_POOL)bs->Slots[5];
+    free_pool = (EFI_FREE_POOL)bs->Slots[6];
+    if (!get_memory_map || !allocate_pool || !free_pool) {
+        print(st, L"ERROR: UEFI GetMemoryMap/AllocatePool/FreePool is unavailable.\r\n");
+        print(st, L"QBOOT_STAGE=MEMORY_MAP_SERVICES_UNAVAILABLE\r\n");
+        return 0;
+    }
+
+    status = get_memory_map(
+        &map_size, (void *)0, &map_key, &descriptor_size, &version);
+    if (status != EFI_BUFFER_TOO_SMALL || !descriptor_size ||
+        descriptor_size > ((usize)~(usize)0 - map_size) / 2u) {
+        print(st, L"ERROR: UEFI GetMemoryMap did not return a valid required size.\r\n");
+        print(st, L"QBOOT_STAGE=MEMORY_MAP_SIZE_QUERY_FAILED\r\n");
+        print(st, L"QBOOT_EFI_STATUS=");
+        print_u32(st, (u32)status);
+        print(st, L"\r\n");
+        return 0;
+    }
+
+    allocated_size = map_size + descriptor_size * 2u;
+    status = allocate_pool(EFI_LOADER_DATA, allocated_size, (void **)&map);
+    if (status != EFI_SUCCESS || !map) {
+        print(st, L"ERROR: cannot allocate a buffer for the UEFI memory map.\r\n");
+        print(st, L"QBOOT_STAGE=MEMORY_MAP_BUFFER_ALLOC_FAILED\r\n");
+        print(st, L"QBOOT_EFI_STATUS=");
+        print_u32(st, (u32)status);
+        print(st, L"\r\n");
+        return 0;
+    }
+
+    map_size = allocated_size;
+    status = get_memory_map(
+        &map_size, map, &map_key, &descriptor_size, &version);
+    if (status != EFI_SUCCESS || !descriptor_size ||
+        map_size > allocated_size || map_size % descriptor_size != 0u ||
+        version != 1u || descriptor_size < 36u) {
+        (void)free_pool(map);
+        print(st, L"ERROR: UEFI memory map has an unsupported or invalid descriptor layout.\r\n");
+        print(st, L"QBOOT_STAGE=MEMORY_MAP_DESCRIPTOR_INVALID\r\n");
+        print(st, L"QBOOT_EFI_STATUS=");
+        print_u32(st, (u32)status);
+        print(st, L"\r\n");
+        return 0;
+    }
+
+#if defined(__x86_64__)
+    pages_offset = 24u;
+#else
+    /* IA32 firmware descriptors may be 36 bytes (4-byte alignment)
+       or 40 bytes (8-byte alignment). */
+    pages_offset = descriptor_size >= 40u ? 24u : 20u;
+#endif
+    if (pages_offset > descriptor_size ||
+        descriptor_size - pages_offset < 8u) {
+        (void)free_pool(map);
+        print(st, L"ERROR: UEFI memory descriptor is too small for NumberOfPages.\r\n");
+        print(st, L"QBOOT_STAGE=MEMORY_MAP_DESCRIPTOR_INVALID\r\n");
+        return 0;
+    }
+
+    descriptor_count = map_size / descriptor_size;
+    for (i = 0; i < descriptor_count; ++i) {
+        const u8 *descriptor = map + i * descriptor_size;
+        u32 type = read_le32(descriptor);
+        u64 pages = 0;
+        if (type != 7u) /* EfiConventionalMemory */
+            continue;
+        memcpy(&pages, descriptor + pages_offset, sizeof(pages));
+        if ((~(u64)0) - conventional_pages < pages) {
+            (void)free_pool(map);
+            print(st, L"ERROR: conventional-memory page total overflowed.\r\n");
+            print(st, L"QBOOT_STAGE=MEMORY_MAP_PAGE_TOTAL_OVERFLOW\r\n");
+            return 0;
+        }
+        conventional_pages += pages;
+    }
+
+    (void)free_pool(map);
+    print(st, L"UEFI memory map descriptors: ");
+    print_u32(st, (u32)descriptor_count);
+    print(st, L", conventional memory: ");
+    print_u64(st, conventional_pages / 256u);
+    print(st, L" MiB\r\n");
+#if defined(QBOOT_UEFI_QEMU_TEST)
+    qemu_debug_text("QBOOT_MEMORY_MAP_PASS\n");
+    qemu_debug_u32("QBOOT_MEMORY_MAP_DESCRIPTORS=", (u32)descriptor_count);
+    qemu_debug_u32("QBOOT_MEMORY_MAP_CONVENTIONAL_MB=",
+                   (u32)(conventional_pages / 256u));
+#endif
+    return 1;
 }
 
 #if defined(QBOOT_UEFI_QEMU_TEST)
@@ -1335,6 +1468,15 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE *system_tab
     print(system_table, L"Firmware application: unsupported build target\r\n");
 #endif
     print(system_table, L"Read-only GPT/MBR and HFS+ discovery\r\n");
+
+    if (!discover_memory_map(system_table)) {
+#if defined(QBOOT_UEFI_QEMU_TEST)
+        qemu_debug_text("QBOOT_MEMORY_MAP_FAIL\n");
+        qemu_debug_exit(0x11);
+#else
+        print(system_table, L"Continuing without memory-map details; storage discovery remains read-only.\r\n");
+#endif
+    }
 
     count = discover_boot_entries(system_table);
     print(system_table, L"Validated Intel OS X loader candidates: ");

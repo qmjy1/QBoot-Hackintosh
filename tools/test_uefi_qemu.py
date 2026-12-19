@@ -108,6 +108,7 @@ def main() -> int:
 
     required_markers = (
         "QBOOT_UEFI_TEST_PASS",
+        "QBOOT_MEMORY_MAP_PASS",
         "QBOOT_UEFI_MENU_RENDERED",
         "QBOOT_UEFI_MENU_EXITED",
         "QBOOT_TEST_GPT_HARDDRIVE_NODE_PASS",
