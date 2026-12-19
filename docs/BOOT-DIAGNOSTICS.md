@@ -43,6 +43,20 @@ Cover at least:
 
 If QBoot loses control after handoff and cannot observe the OS failure, it must say: "QBoot handed off control; the subsequent failure was not observable by QBoot." Do not claim a root cause without OS evidence or a captured log.
 
+## Implemented BIOS EBR discovery diagnostics
+
+The BIOS Stage 2 EBR scanner reports why logical-partition discovery stopped. Each diagnostic identifies the BIOS drive and the affected EBR LBA:
+
+- `QBD-BIOS-EBR-READ-0001`: BIOS could not read the next EBR; the raw `AH` status is included.
+- `QBD-BIOS-EBR-SIGNATURE-0002`: the EBR was read but did not end with `0xAA55`; expected and observed words are shown.
+- `QBD-BIOS-EBR-CYCLE-0003`: a previously visited EBR was encountered again.
+- `QBD-BIOS-EBR-LINK-0004`: a link entry is malformed or points outside its extended partition; the computed target LBA is shown when available.
+- `QBD-BIOS-EBR-ENTRY-0005`: the logical partition entry has an unsupported type, invalid status or out-of-container bounds.
+- `QBD-BIOS-EBR-LIMIT-0006`: traversal reached its 32-record safety limit.
+- `QBW-BIOS-EBR-MENU-CAPACITY-0001`: the BIOS menu reached its four-entry limit; later logical partitions were not scanned.
+
+Previously discovered valid partitions remain available when a later EBR fails. The scanner stops at the malformed or inaccessible record and does not invent entries beyond it.
+
 ## Implemented BIOS chainload diagnostics
 
 The BIOS Stage 2 chainloader distinguishes two failures and preserves the affected disk/partition context:

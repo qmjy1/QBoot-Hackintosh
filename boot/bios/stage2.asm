@@ -358,6 +358,10 @@ scan_disk:
     jne .report
     call scan_ebr_chain
 .report:
+    cmp byte [ebr_error_reason], 0
+    je .report_entries
+    call report_ebr_error
+.report_entries:
     cmp byte [partition_count], 0
     je .done
     mov si, mbr_found
@@ -397,23 +401,26 @@ scan_disk:
 scan_ebr_chain:
     mov eax, [extended_base]
     mov [current_ebr], eax
+    mov dword [ebr_link_target], 0
+    mov byte [ebr_error_reason], 0
     mov byte [ebr_depth], 0
     mov byte [logical_number], 5
 .next_ebr:
+    mov dword [ebr_link_target], 0
     cmp byte [ebr_depth], 32
-    jae .done
+    jae .depth_limit
     mov eax, [current_ebr]
     cmp eax, [extended_base]
-    jb .done
+    jb .invalid_link
     cmp eax, [extended_limit]
-    jae .done
+    jae .invalid_link
     xor cx, cx
     mov cl, [ebr_depth]
     mov di, ebr_visited
 .check_visited:
     jcxz .record_visited
     cmp eax, [di]
-    je .done
+    je .cycle
     add di, 4
     dec cx
     jmp .check_visited
@@ -432,53 +439,60 @@ scan_ebr_chain:
     mov dl, [boot_drive]
     mov ah, 0x42
     int 0x13
-    jc .done
+    jc .read_error
     cmp word [0x61FE], 0xAA55
-    jne .done
+    jne .bad_signature
 
     ; Entry 0 is a data partition relative to this EBR.
     mov si, 0x61BE
     mov al, [si+4]
     test al, al
-    jz .next_link
+    jnz .logical_entry_present
+    cmp dword [si+8], 0
+    jne .invalid_entry
+    cmp dword [si+12], 0
+    jne .invalid_entry
+    jmp .next_link
+
+.logical_entry_present:
     cmp al, 0x05
-    je .done
+    je .invalid_entry
     cmp al, 0x0F
-    je .done
+    je .invalid_entry
     cmp al, 0x85
-    je .done
+    je .invalid_entry
     cmp byte [si], 0
     je .logical_status_ok
     cmp byte [si], 0x80
-    jne .done
+    jne .invalid_entry
 .logical_status_ok:
     mov eax, [si+8]
     test eax, eax
-    jz .done
+    jz .invalid_entry
     mov [ebr_relative], eax
     mov eax, [si+12]
     test eax, eax
-    jz .done
+    jz .invalid_entry
     mov [ebr_size], eax
     mov eax, [current_ebr]
     add eax, [ebr_relative]
-    jc .done
+    jc .invalid_entry
     cmp eax, [current_ebr]
-    jbe .done
+    jbe .invalid_entry
     mov [ebr_part_first], eax
     mov edx, [ebr_size]
     dec edx
     add eax, edx
-    jc .done
+    jc .invalid_entry
     mov [ebr_part_last], eax
     mov eax, [ebr_part_first]
     cmp eax, [extended_base]
-    jb .done
+    jb .invalid_entry
     mov eax, [ebr_part_last]
     cmp eax, [extended_limit]
-    jae .done
+    jae .invalid_entry
     cmp byte [partition_count], 4
-    jae .done
+    jae .menu_limit
     movzx bx, byte [partition_count]
     shl bx, 1
     shl bx, 1
@@ -498,40 +512,185 @@ scan_ebr_chain:
     mov si, 0x61CE
     mov al, [si+4]
     test al, al
-    jz .done
+    jnz .link_entry_present
+    cmp dword [si+8], 0
+    jne .invalid_link
+    cmp dword [si+12], 0
+    jne .invalid_link
+    ret
+
+.link_entry_present:
     cmp al, 0x05
     je .link_type_ok
     cmp al, 0x0F
     je .link_type_ok
     cmp al, 0x85
-    jne .done
+    jne .invalid_link
 .link_type_ok:
     cmp byte [si], 0
     je .link_status_ok
     cmp byte [si], 0x80
-    jne .done
+    jne .invalid_link
 .link_status_ok:
     mov eax, [si+8]
     test eax, eax
-    jz .done
+    jz .invalid_link
     mov [ebr_link_relative], eax
     mov eax, [si+12]
     test eax, eax
-    jz .done
+    jz .invalid_link
     mov [ebr_link_size], eax
     mov eax, [extended_base]
     add eax, [ebr_link_relative]
-    jc .done
+    jc .invalid_link
+    mov [ebr_link_target], eax
     cmp eax, [extended_base]
-    jb .done
+    jb .invalid_link
     cmp eax, [extended_limit]
-    jae .done
-    mov [current_ebr], eax
+    jae .invalid_link
     add eax, [ebr_link_size]
-    jc .done
+    jc .invalid_link
     cmp eax, [extended_limit]
-    ja .done
+    ja .invalid_link
+    mov eax, [ebr_link_target]
+    mov [current_ebr], eax
     jmp .next_ebr
+
+.read_error:
+    mov [ebr_error_status], ah
+    mov byte [ebr_error_reason], 1
+    jmp .record_error
+.bad_signature:
+    mov ax, [0x61FE]
+    mov [ebr_error_signature], ax
+    mov byte [ebr_error_reason], 2
+    jmp .record_error
+.cycle:
+    mov byte [ebr_error_reason], 3
+    jmp .record_error
+.invalid_link:
+    mov byte [ebr_error_reason], 4
+    jmp .record_error
+.invalid_entry:
+    mov byte [ebr_error_reason], 5
+    jmp .record_error
+.depth_limit:
+    mov byte [ebr_error_reason], 6
+    jmp .record_error
+.menu_limit:
+    mov byte [ebr_error_reason], 7
+.record_error:
+    mov eax, [current_ebr]
+    mov [ebr_error_lba], eax
+    ret
+
+report_ebr_error:
+    mov al, [ebr_error_reason]
+    cmp al, 1
+    je .read
+    cmp al, 2
+    je .signature
+    cmp al, 3
+    je .cycle
+    cmp al, 4
+    je .link
+    cmp al, 5
+    je .entry
+    cmp al, 6
+    je .limit
+    cmp al, 7
+    je .menu_limit
+    ret
+.read:
+    mov si, ebr_read_failed
+    call puts
+    mov si, ebr_read_code
+    call puts
+    call print_ebr_context
+    mov si, bios_ah_text
+    call puts
+    mov al, [ebr_error_status]
+    call print_hex8
+    mov si, newline
+    call puts
+    ret
+.signature:
+    mov si, ebr_signature_failed
+    call puts
+    mov si, ebr_signature_code
+    call puts
+    call print_ebr_context
+    mov si, ebr_expected_signature
+    call puts
+    mov ax, 0xAA55
+    call print_hex16
+    mov si, ebr_observed_signature
+    call puts
+    mov ax, [ebr_error_signature]
+    call print_hex16
+    mov si, newline
+    call puts
+    ret
+.cycle:
+    mov si, ebr_cycle_failed
+    call puts
+    mov si, ebr_cycle_code
+    call puts
+    call print_ebr_context
+    ret
+.link:
+    mov si, ebr_link_failed
+    call puts
+    mov si, ebr_link_code
+    call puts
+    call print_ebr_context
+    call print_ebr_link_target
+    ret
+.entry:
+    mov si, ebr_entry_failed
+    call puts
+    mov si, ebr_entry_code
+    call puts
+    call print_ebr_context
+    ret
+.limit:
+    mov si, ebr_limit_failed
+    call puts
+    mov si, ebr_limit_code
+    call puts
+    call print_ebr_context
+    ret
+.menu_limit:
+    mov si, ebr_menu_capacity
+    call puts
+    mov si, ebr_menu_warning_code
+    call puts
+    call print_ebr_context
+    ret
+
+print_ebr_context:
+    mov si, chainload_drive_text
+    call puts
+    mov al, [boot_drive]
+    call print_hex8
+    mov si, ebr_lba_text
+    call puts
+    mov eax, [ebr_error_lba]
+    call print_hex32
+    mov si, newline
+    call puts
+    ret
+
+print_ebr_link_target:
+    mov eax, [ebr_link_target]
+    test eax, eax
+    jz .done
+    mov si, ebr_link_target_text
+    call puts
+    mov eax, [ebr_link_target]
+    call print_hex32
+    mov si, newline
+    call puts
 .done:
     ret
 
@@ -617,6 +776,14 @@ print_hex16:
     call print_hex8
     ret
 
+print_hex32:
+    mov [hex_dword], eax
+    mov ax, [hex_dword+2]
+    call print_hex16
+    mov ax, [hex_dword]
+    call print_hex16
+    ret
+
 hex_nibble:
     and al, 0x0F
     cmp al, 9
@@ -638,6 +805,11 @@ boot_drive db 0
 selected_menu_index db 0
 selected_partition_number db 0
 bios_error_status db 0
+ebr_error_reason db 0
+ebr_error_status db 0
+ebr_error_signature dw 0
+ebr_error_lba dd 0
+ebr_link_target dd 0
 cpu_386_flag db 0
 partition_count db 0
 partition_lbas dd 0, 0, 0, 0
@@ -662,6 +834,7 @@ conventional_kb dw 0
 e820_count dw 0
 hex_byte db 0
 hex_word dw 0
+hex_dword dd 0
 
 disk_dap:
     db 0x10, 0
@@ -696,6 +869,24 @@ chainload_partition_text db 13,10,'Affected MBR partition: 0x',0
 bios_ah_text db 13,10,'BIOS AH status: 0x',0
 expected_vbr_signature db 13,10,'Expected VBR signature: 0x',0
 observed_vbr_signature db 13,10,'Observed VBR signature: 0x',0
+ebr_read_failed db 13,10,'QBOOT: BIOS could not read an EBR; later logical partitions were not scanned.',13,10,0
+ebr_read_code db 'QBOOT_ERROR=QBD-BIOS-EBR-READ-0001',13,10,0
+ebr_signature_failed db 13,10,'QBOOT: EBR was read, but its boot-record signature is invalid.',13,10,0
+ebr_signature_code db 'QBOOT_ERROR=QBD-BIOS-EBR-SIGNATURE-0002',13,10,0
+ebr_cycle_failed db 13,10,'QBOOT: EBR chain contains a cycle; remaining logical partitions were not scanned.',13,10,0
+ebr_cycle_code db 'QBOOT_ERROR=QBD-BIOS-EBR-CYCLE-0003',13,10,0
+ebr_link_failed db 13,10,'QBOOT: EBR link is malformed or points outside the extended partition.',13,10,0
+ebr_link_code db 'QBOOT_ERROR=QBD-BIOS-EBR-LINK-0004',13,10,0
+ebr_entry_failed db 13,10,'QBOOT: EBR logical-partition entry has invalid type, status or bounds.',13,10,0
+ebr_entry_code db 'QBOOT_ERROR=QBD-BIOS-EBR-ENTRY-0005',13,10,0
+ebr_limit_failed db 13,10,'QBOOT: EBR traversal reached its 32-record safety limit.',13,10,0
+ebr_limit_code db 'QBOOT_ERROR=QBD-BIOS-EBR-LIMIT-0006',13,10,0
+ebr_menu_capacity db 13,10,'QBOOT: BIOS menu capacity reached; later logical partitions were not scanned.',13,10,0
+ebr_menu_warning_code db 'QBOOT_WARNING=QBW-BIOS-EBR-MENU-CAPACITY-0001',13,10,0
+ebr_lba_text db 13,10,'Affected EBR LBA: 0x',0
+ebr_link_target_text db 13,10,'EBR link target LBA: 0x',0
+ebr_expected_signature db 13,10,'Expected EBR signature: 0x',0
+ebr_observed_signature db 13,10,'Observed EBR signature: 0x',0
 menu db 13,10,'BOOT MANAGER',13,10
      db '1-4: chainload listed primary/logical MBR partition',13,10
      db 'ESC: diagnostics',13,10

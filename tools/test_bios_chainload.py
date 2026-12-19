@@ -34,6 +34,8 @@ def make_disk(
     link_mode: str = "valid",
     corrupt_vbr: bool = False,
     corrupt_second_ebr_signature: bool = False,
+    invalid_ebr_entry: bool = False,
+    truncate_ebr_read: bool = False,
     truncate_vbr_read: bool = False,
 ) -> bytearray:
     disk = bytearray(DISK_SECTORS * SECTOR)
@@ -58,13 +60,16 @@ def make_disk(
     disk[ebr1 + 4] = 0x83
     disk[ebr1 + 8:ebr1 + 12] = (1).to_bytes(4, "little")
     disk[ebr1 + 12:ebr1 + 16] = (8).to_bytes(4, "little")
+    if invalid_ebr_entry:
+        disk[ebr1 + 8:ebr1 + 12] = (0).to_bytes(4, "little")
 
     link1 = ebr1 + 16
     disk[link1 + 4] = 0x0F
     if link_mode == "valid":
         link_start, link_size = 16, 80
     elif link_mode == "cycle":
-        link_start, link_size = 0, 96
+        # EBR #1 -> #2; the fixture later links #2 -> #3 -> #2.
+        link_start, link_size = 16, 80
     elif link_mode == "out_of_bounds":
         link_start, link_size = 100, 12
     else:
@@ -73,7 +78,7 @@ def make_disk(
     disk[link1 + 12:link1 + 16] = link_size.to_bytes(4, "little")
     disk[ebr1_lba * SECTOR + 510:ebr1_lba * SECTOR + 512] = b"\x55\xAA"
 
-    # EBR #2 is present only for the valid forward-link scenario.
+    # EBR #2 is present for the forward-link and cycle scenarios.
     ebr2_lba = 32
     ebr2 = ebr2_lba * SECTOR + 446
     disk[ebr2 + 4] = 0xAF
@@ -83,11 +88,28 @@ def make_disk(
         b"\x00\x00" if corrupt_second_ebr_signature else b"\x55\xAA"
     )
 
+    if link_mode == "cycle":
+        # Make a genuine two-node loop: EBR #2 -> #3 -> #2.
+        ebr2_link = ebr2 + 16
+        disk[ebr2_link + 4] = 0x0F
+        disk[ebr2_link + 8:ebr2_link + 12] = (32).to_bytes(4, "little")
+        disk[ebr2_link + 12:ebr2_link + 16] = (64).to_bytes(4, "little")
+        ebr3_lba = 48
+        ebr3 = ebr3_lba * SECTOR + 446
+        ebr3_link = ebr3 + 16
+        disk[ebr3_link + 4] = 0x0F
+        disk[ebr3_link + 8:ebr3_link + 12] = (16).to_bytes(4, "little")
+        disk[ebr3_link + 12:ebr3_link + 16] = (80).to_bytes(4, "little")
+        disk[ebr3_lba * SECTOR + 510:ebr3_lba * SECTOR + 512] = b"\x55\xAA"
+
     partition_vbr = bytearray(vbr)
     if corrupt_vbr:
         partition_vbr[510:512] = b"\x00\x00"
     if not truncate_vbr_read:
         disk[33 * SECTOR:34 * SECTOR] = partition_vbr
+    if truncate_ebr_read:
+        # EBR #1 at LBA 16 remains readable; its link to EBR #2 (LBA 32) fails.
+        return disk[:32 * SECTOR]
     # Keep EBR #2 (LBA 32) readable, but put its advertised VBR (LBA 33)
     # just beyond the end of the raw disk image.
     return disk[:33 * SECTOR] if truncate_vbr_read else disk
@@ -167,15 +189,17 @@ def main() -> int:
         raise SystemExit("ERROR: invalid test partition VBR")
 
     scenarios = (
-        ("valid-two-ebr", "valid", False, False, False),
-        ("ebr-cycle", "cycle", False, False, False),
-        ("ebr-out-of-bounds", "out_of_bounds", False, False, False),
-        ("bad-second-ebr-signature", "valid", False, True, False),
-        ("bad-selected-vbr", "valid", True, False, False),
-        ("selected-vbr-read-failure", "valid", False, False, True),
+        ("valid-two-ebr", "valid", False, False, False, False, False),
+        ("ebr-cycle", "cycle", False, False, False, False, False),
+        ("ebr-out-of-bounds", "out_of_bounds", False, False, False, False, False),
+        ("bad-second-ebr-signature", "valid", False, True, False, False, False),
+        ("invalid-ebr-entry", "valid", False, False, True, False, False),
+        ("ebr-read-failure", "valid", False, False, False, True, False),
+        ("bad-selected-vbr", "valid", True, False, False, False, False),
+        ("selected-vbr-read-failure", "valid", False, False, False, False, True),
     )
 
-    for name, link_mode, corrupt_vbr, corrupt_ebr2, truncate_vbr_read in scenarios:
+    for name, link_mode, corrupt_vbr, corrupt_ebr2, invalid_ebr_entry, truncate_ebr_read, truncate_vbr_read in scenarios:
         image = build / f"qboot-chainload-{name}.img"
         serial = build / f"qboot-chainload-{name}.serial"
         console = build / f"qboot-chainload-{name}.qemu.log"
@@ -183,6 +207,8 @@ def main() -> int:
             stage1, stage2, vbr, link_mode=link_mode,
             corrupt_vbr=corrupt_vbr,
             corrupt_second_ebr_signature=corrupt_ebr2,
+            invalid_ebr_entry=invalid_ebr_entry,
+            truncate_ebr_read=truncate_ebr_read,
             truncate_vbr_read=truncate_vbr_read,
         ))
         process, stream = start_qemu(qemu, image, serial, console)
@@ -197,13 +223,60 @@ def main() -> int:
                     raise RuntimeError(f"{name}: selected VBR did not execute")
                 print("PASS: BIOS EBR traversal listed and chainloaded logical partition 6")
 
-            elif name in ("ebr-cycle", "ebr-out-of-bounds", "bad-second-ebr-signature"):
-                output = wait_for(process, serial, "MBR partition 0x05", 8.0)
-                time.sleep(0.2)
+            elif name in (
+                "ebr-cycle", "ebr-out-of-bounds", "bad-second-ebr-signature",
+                "invalid-ebr-entry", "ebr-read-failure",
+            ):
+                output = wait_for(process, serial, "BOOT MANAGER", 8.0)
                 output = read_log(serial)
-                if "MBR partition 0x06" in output:
-                    raise RuntimeError(f"{name}: invalid EBR chain exposed a second logical partition")
-                print(f"PASS: BIOS EBR {name} stopped safely without exposing a false partition")
+                if name == "ebr-cycle":
+                    required = (
+                        "QBOOT_ERROR=QBD-BIOS-EBR-CYCLE-0003",
+                        "Affected EBR LBA: 0x00000020",
+                        "MBR partition 0x06",
+                    )
+                    forbidden = ("MBR partition 0x07",)
+                elif name == "ebr-out-of-bounds":
+                    required = (
+                        "QBOOT_ERROR=QBD-BIOS-EBR-LINK-0004",
+                        "Affected EBR LBA: 0x00000010",
+                        "EBR link target LBA: 0x00000074",
+                        "MBR partition 0x05",
+                    )
+                    forbidden = ("MBR partition 0x06",)
+                elif name == "bad-second-ebr-signature":
+                    required = (
+                        "QBOOT_ERROR=QBD-BIOS-EBR-SIGNATURE-0002",
+                        "Affected EBR LBA: 0x00000020",
+                        "Expected EBR signature: 0xAA55",
+                        "Observed EBR signature: 0x0000",
+                    )
+                    forbidden = ("MBR partition 0x06",)
+                elif name == "invalid-ebr-entry":
+                    required = (
+                        "QBOOT_ERROR=QBD-BIOS-EBR-ENTRY-0005",
+                        "Affected EBR LBA: 0x00000010",
+                    )
+                    forbidden = ("MBR partition 0x05", "MBR partition 0x06")
+                else:
+                    required = (
+                        "QBOOT_ERROR=QBD-BIOS-EBR-READ-0001",
+                        "Affected EBR LBA: 0x00000020",
+                        "BIOS AH status: 0x",
+                        "MBR partition 0x05",
+                    )
+                    forbidden = ("MBR partition 0x06",)
+                missing = [marker for marker in required if marker not in output]
+                present = [marker for marker in forbidden if marker in output]
+                if missing or present:
+                    raise RuntimeError(
+                        f"{name}: EBR diagnostic mismatch; missing={missing}, unexpected={present}"
+                    )
+                if name == "ebr-read-failure":
+                    status_match = re.search(r"BIOS AH status: 0x([0-9A-F]{2})", output)
+                    if not status_match or int(status_match.group(1), 16) == 0:
+                        raise RuntimeError(f"{name}: raw BIOS AH status was absent or zero")
+                print(f"PASS: BIOS EBR {name} reports the failed stage and prevents false entries")
 
             elif name == "bad-selected-vbr":
                 output = wait_for(process, serial, "MBR partition 0x06", 8.0)
@@ -264,8 +337,8 @@ def main() -> int:
             stop_qemu(process, stream)
 
     print("PASS: BIOS Stage 1 loaded Stage 2 from the MBR reserved area")
-    print("PASS: EBR cycle, out-of-container link and invalid EBR signature were bounded")
-    print("PASS: malformed VBR was rejected before control transfer")
+    print("PASS: EBR read, signature, entry, link and cycle diagnostics were verified")
+    print("PASS: malformed VBR signature and failed VBR reads were rejected before control transfer")
     return 0
 
 
