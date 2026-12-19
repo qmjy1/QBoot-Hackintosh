@@ -186,6 +186,11 @@ static unsigned power_of_two_shift(u32 value) {
     return shift;
 }
 
+#if defined(QBOOT_UEFI_QEMU_TEST)
+static void qemu_debug_text(const char *text);
+static void qemu_debug_u32(const char *label, u32 value);
+#endif
+
 static int efi_disk_read(void *context, u64 offset, void *buffer, usize length) {
     qboot_efi_disk *disk = (qboot_efi_disk *)context;
     u8 *destination = (u8 *)buffer;
@@ -346,6 +351,13 @@ static u32 discover_boot_entries(EFI_SYSTEM_TABLE *st) {
             continue;
         ++gMediaPresentCount;
         media = bio->Media;
+#if defined(QBOOT_UEFI_QEMU_TEST)
+        qemu_debug_u32("QBOOT_MEDIA_BLOCK_SIZE=", media->BlockSize);
+        qemu_debug_u32("QBOOT_MEDIA_IO_ALIGN=", media->IoAlign);
+        qemu_debug_u32("QBOOT_MEDIA_LAST_BLOCK_LOW=", (u32)media->LastBlock);
+        qemu_debug_u32("QBOOT_MEDIA_LAST_BLOCK_HIGH=", (u32)(media->LastBlock >> 32));
+        qemu_debug_u32("QBOOT_MEDIA_LOGICAL_PARTITION=", media->LogicalPartition);
+#endif
         shift = power_of_two_shift(media->BlockSize);
         if (shift == 0xFFFFFFFFu || media->BlockSize > 4096u ||
             media->LastBlock == ~(u64)0)
