@@ -188,6 +188,10 @@ static EFI_GUID gEfiLoadedImageDevicePathGuid = {
     0xbc62157e, 0x3e33, 0x4fec,
     {0x99, 0x20, 0x2d, 0x3b, 0x36, 0xd7, 0x50, 0xdf}
 };
+static EFI_GUID gEfiSimpleFileSystemGuid = {
+    0x964e5b22, 0x6459, 0x11d2,
+    {0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b}
+};
 static qboot_efi_entry gEntries[QBOOT_MAX_ENTRIES];
 static qboot_partition_table gPartitionTable;
 static u32 gEntryCount;
@@ -293,6 +297,71 @@ static int inspect_device_path(
 static const CHAR16 gBootFilePath[] =
     L"\\System\\Library\\CoreServices\\boot.efi";
 
+static EFI_STATUS append_file_path_node(
+    EFI_SYSTEM_TABLE *st,
+    const EFI_DEVICE_PATH_PROTOCOL *base_path,
+    const CHAR16 *file_path,
+    EFI_DEVICE_PATH_PROTOCOL **result_path,
+    usize *result_size) {
+    EFI_BOOT_SERVICES *bs;
+    EFI_ALLOCATE_POOL allocate_pool;
+    const u8 *last_node;
+    usize base_path_size, base_prefix_size, last_node_offset;
+    usize file_path_size, total_size;
+    u8 *output, *node;
+    EFI_STATUS status;
+
+    if (!st || !st->BootServices || !base_path || !file_path ||
+        !result_path || !result_size)
+        return (EFI_STATUS)2;
+    *result_path = (EFI_DEVICE_PATH_PROTOCOL *)0;
+    *result_size = 0;
+    if (!inspect_device_path(base_path, &base_path_size, &base_prefix_size,
+                             &last_node, &last_node_offset))
+        return (EFI_STATUS)2;
+    (void)base_path_size;
+    (void)last_node;
+    (void)last_node_offset;
+
+    bs = st->BootServices;
+    allocate_pool = (EFI_ALLOCATE_POOL)bs->Slots[5];
+    if (!allocate_pool)
+        return (EFI_STATUS)2;
+    file_path_size = 4u + (usize)0;
+    {
+        usize chars = 0;
+        while (file_path[chars]) {
+            if (chars > 0x7FFFu)
+                return (EFI_STATUS)2;
+            ++chars;
+        }
+        file_path_size += (chars + 1u) * sizeof(CHAR16);
+    }
+    if (file_path_size > 0xFFFFu ||
+        base_prefix_size > (usize)~(usize)0 - file_path_size - 4u)
+        return (EFI_STATUS)2;
+    total_size = base_prefix_size + file_path_size + 4u;
+    status = allocate_pool(EFI_LOADER_DATA, total_size, (void **)&output);
+    if (status != EFI_SUCCESS || !output)
+        return status ? status : (EFI_STATUS)2;
+
+    memcpy(output, base_path, base_prefix_size);
+    node = output + base_prefix_size;
+    memset(node, 0, file_path_size + 4u);
+    node[0] = 4u;
+    node[1] = 4u;
+    write_le16(node + 2u, (u16)file_path_size);
+    memcpy(node + 4u, file_path, (file_path_size - 4u));
+    node += file_path_size;
+    node[0] = 0x7Fu;
+    node[1] = 0xFFu;
+    write_le16(node + 2u, 4u);
+
+    *result_path = (EFI_DEVICE_PATH_PROTOCOL *)output;
+    *result_size = total_size;
+    return EFI_SUCCESS;
+}
+
 static EFI_STATUS build_boot_device_path(
     EFI_SYSTEM_TABLE *st,
     const qboot_efi_entry *entry,
@@ -332,6 +401,7 @@ static EFI_STATUS build_boot_device_path(
         !inspect_device_path(base_path, &base_path_size, &base_prefix_size,
                              &last_node, &last_node_offset))
         return status ? status : (EFI_STATUS)2;
+    (void)base_path_size;
 
     media = entry->Disk.BlockIo ? entry->Disk.BlockIo->Media : (EFI_BLOCK_IO_MEDIA *)0;
     if (!media)
@@ -360,6 +430,9 @@ static EFI_STATUS build_boot_device_path(
         hard_drive_size = 42u;
     }
 
+    if (entry->Partition.scheme != QBOOT_PART_SCHEME_GPT &&
+        entry->Partition.scheme != QBOOT_PART_SCHEME_MBR && !entry->IsPartitionHandle)
+        return (EFI_STATUS)2;
     file_path_size = 4u + sizeof(gBootFilePath);
     if (file_path_size > 0xFFFFu ||
         base_prefix_size > (usize)~(usize)0 - hard_drive_size ||
@@ -394,7 +467,9 @@ static EFI_STATUS build_boot_device_path(
                         entry->MbrDiskSignature[2] ||
                         entry->MbrDiskSignature[3]) ? 1u : 0u;
         } else {
-            (void)((EFI_FREE_POOL)bs->Slots[6])(output);
+            EFI_FREE_POOL free_pool = (EFI_FREE_POOL)bs->Slots[6];
+            if (free_pool)
+                (void)free_pool(output);
             return (EFI_STATUS)2;
         }
         node += hard_drive_size;
@@ -724,6 +799,7 @@ static EFI_STATUS boot_entry(
     image_size = (usize)entry->BootFile.data_fork.logical_size;
 
     status = build_boot_device_path(st, entry, &device_path, &device_path_size);
+    (void)device_path_size;
     if (status != EFI_SUCCESS || !device_path) {
         if (entry->Partition.scheme == QBOOT_PART_SCHEME_MBR &&
             entry->Partition.partition_number > 4u)
@@ -841,6 +917,103 @@ static void qemu_debug_u32(const char *label, u32 value) {
     __asm__ volatile("outb %0, $0xE9" : : "a"((u8)'\n'));
 }
 
+static int qemu_test_load_image_device_path(
+    EFI_HANDLE parent_image, EFI_SYSTEM_TABLE *st) {
+    EFI_BOOT_SERVICES *bs = st ? st->BootServices : (EFI_BOOT_SERVICES *)0;
+    EFI_HANDLE_PROTOCOL handle_protocol;
+    EFI_LOCATE_DEVICE_PATH locate_device_path;
+    EFI_LOAD_IMAGE load_image;
+    EFI_START_IMAGE start_image;
+    EFI_UNLOAD_IMAGE unload_image;
+    EFI_ALLOCATE_POOL allocate_pool;
+    EFI_FREE_POOL free_pool;
+    EFI_LOADED_IMAGE_PROTOCOL *parent_loaded = (EFI_LOADED_IMAGE_PROTOCOL *)0;
+    EFI_LOADED_IMAGE_PROTOCOL *child_loaded = (EFI_LOADED_IMAGE_PROTOCOL *)0;
+    EFI_DEVICE_PATH_PROTOCOL *base_path = (EFI_DEVICE_PATH_PROTOCOL *)0;
+    EFI_DEVICE_PATH_PROTOCOL *child_path = (EFI_DEVICE_PATH_PROTOCOL *)0;
+    EFI_DEVICE_PATH_PROTOCOL *remaining;
+    EFI_HANDLE resolved = (EFI_HANDLE)0;
+    EFI_HANDLE child = (EFI_HANDLE)0;
+    usize path_size = 0, exit_size = 0;
+    CHAR16 *exit_data = (CHAR16 *)0;
+    void *loaded_path_protocol = (void *)0;
+    EFI_STATUS status;
+
+    if (!bs)
+        return 0;
+    handle_protocol = (EFI_HANDLE_PROTOCOL)bs->Slots[16];
+    locate_device_path = (EFI_LOCATE_DEVICE_PATH)bs->Slots[20];
+    load_image = (EFI_LOAD_IMAGE)bs->Slots[22];
+    start_image = (EFI_START_IMAGE)bs->Slots[23];
+    unload_image = (EFI_UNLOAD_IMAGE)bs->Slots[25];
+    allocate_pool = (EFI_ALLOCATE_POOL)bs->Slots[5];
+    free_pool = (EFI_FREE_POOL)bs->Slots[6];
+    if (!handle_protocol || !locate_device_path || !load_image ||
+        !start_image || !unload_image || !allocate_pool || !free_pool)
+        return 0;
+
+    status = handle_protocol(parent_image, &gEfiLoadedImageGuid,
+                             (void **)&parent_loaded);
+    if (status != EFI_SUCCESS || !parent_loaded ||
+        !parent_loaded->DeviceHandle || !parent_loaded->FilePath)
+        return 0;
+    status = handle_protocol(parent_loaded->DeviceHandle, &gEfiDevicePathGuid,
+                             (void **)&base_path);
+    if (status != EFI_SUCCESS || !base_path)
+        return 0;
+
+    status = append_file_path_node(
+        st, base_path, L"\\EFI\\BOOT\\QBOOT-TEST-CHILD.EFI",
+        &child_path, &path_size);
+    if (status != EFI_SUCCESS || !child_path)
+        return 0;
+
+    remaining = child_path;
+    status = locate_device_path(&gEfiSimpleFileSystemGuid, &remaining, &resolved);
+    if (status != EFI_SUCCESS || !resolved || !remaining ||
+        remaining->Type != 4u || remaining->SubType != 4u) {
+        qemu_debug_u32("QBOOT_TEST_LOCATE_DEVICE_PATH_STATUS=", (u32)status);
+        (void)free_pool(child_path);
+        return 0;
+    }
+    qemu_debug_text("QBOOT_TEST_DEVICE_PATH_RESOLVED\\n");
+
+    status = load_image(0, parent_image, child_path,
+                        (void *)QBOOT_TEST_CHILD_IMAGE,
+                        (usize)QBOOT_TEST_CHILD_IMAGE_SIZE, &child);
+    if (status != EFI_SUCCESS || !child) {
+        qemu_debug_u32("QBOOT_TEST_LOAD_IMAGE_STATUS=", (u32)status);
+        (void)free_pool(child_path);
+        return 0;
+    }
+
+    status = handle_protocol(child, &gEfiLoadedImageGuid,
+                             (void **)&child_loaded);
+    if (status != EFI_SUCCESS || !child_loaded ||
+        child_loaded->ParentHandle != parent_image ||
+        !child_loaded->DeviceHandle || !child_loaded->FilePath ||
+        handle_protocol(child, &gEfiLoadedImageDevicePathGuid,
+                        &loaded_path_protocol) != EFI_SUCCESS ||
+        !loaded_path_protocol) {
+        qemu_debug_text("QBOOT_TEST_LOADED_IMAGE_CONTEXT_FAIL\\n");
+        (void)unload_image(child);
+        (void)free_pool(child_path);
+        return 0;
+    }
+    qemu_debug_text("QBOOT_TEST_LOADED_IMAGE_CONTEXT_PASS\\n");
+
+    status = start_image(child, &exit_size, &exit_data);
+    if (status == EFI_SUCCESS)
+        qemu_debug_text("QBOOT_TEST_START_IMAGE_PASS\\n");
+    else
+        qemu_debug_u32("QBOOT_TEST_START_IMAGE_STATUS=", (u32)status);
+    (void)unload_image(child);
+    if (exit_data)
+        (void)free_pool(exit_data);
+    (void)free_pool(child_path);
+    return status == EFI_SUCCESS;
+}
+
 static void qemu_debug_exit(u8 code) {
     __asm__ volatile("outb %0, $0xF4" : : "a"(code));
     for (;;) { }
@@ -913,6 +1086,11 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE *system_tab
     if (gBlockIoCount) {
         qemu_debug_text("QBOOT_BLOCKIO_FOUND\\n");
         if (count == 0) {
+            if (!qemu_test_load_image_device_path(image_handle, system_table)) {
+                qemu_debug_text("QBOOT_UEFI_TEST_DEVICE_PATH_FAIL\\n");
+                qemu_debug_exit(0x11);
+            }
+            qemu_debug_text("QBOOT_LOADIMAGE_DEVICEPATH_PASS\\n");
             qemu_debug_text("QBOOT_UEFI_TEST_PASS\\n");
             qemu_debug_exit(0x10);
         }

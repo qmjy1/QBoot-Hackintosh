@@ -33,14 +33,16 @@ def main() -> int:
         return 2
 
     test_efi = ROOT / "build" / "uefi" / "qemu-test" / "BOOTX64.EFI"
-    if not test_efi.is_file():
-        print(f"ERROR: test EFI image missing: {test_efi}", file=sys.stderr)
+    test_child = ROOT / "build" / "uefi" / "qemu-test" / "QBOOT-TEST-CHILD.EFI"
+    if not test_efi.is_file() or not test_child.is_file():
+        print("ERROR: OVMF test EFI image or child image is missing", file=sys.stderr)
         return 2
 
     build = ROOT / "build" / "uefi" / "ovmf-test"
     boot_path = build / "esp" / "EFI" / "BOOT"
     boot_path.mkdir(parents=True, exist_ok=True)
     shutil.copy2(test_efi, boot_path / "BOOTX64.EFI")
+    shutil.copy2(test_child, boot_path / "QBOOT-TEST-CHILD.EFI")
     vars_copy = build / "OVMF_VARS.fd"
     debug_log = build / "ovmf-debug.log"
     shutil.copy2(variables, vars_copy)
@@ -80,9 +82,20 @@ def main() -> int:
     except FileNotFoundError:
         pass
 
-    if result.returncode != 33 or "QBOOT_UEFI_TEST_PASS" not in debug_output:
+    required_markers = (
+        "QBOOT_UEFI_TEST_PASS",
+        "QBOOT_TEST_DEVICE_PATH_RESOLVED",
+        "QBOOT_TEST_LOADED_IMAGE_CONTEXT_PASS",
+        "QBOOT_TEST_START_IMAGE_PASS",
+        "QBOOT_LOADIMAGE_DEVICEPATH_PASS",
+        "QBOOT_CHILD_EFI_RAN",
+    )
+    missing = [marker for marker in required_markers if marker not in debug_output]
+    if result.returncode != 33 or missing:
         output = result.stdout.decode("utf-8", errors="replace") if result.stdout else ""
         print(f"FAIL: OVMF test exited with {result.returncode}")
+        if missing:
+            print("Missing markers: " + ", ".join(missing))
         print(debug_output[-4000:] if debug_output else "No UEFI debug-port output was captured.")
         if output:
             print(output[-4000:])
@@ -91,6 +104,9 @@ def main() -> int:
     print("PASS: OVMF executed the x86_64 QBoot EFI application")
     print("PASS: UEFI Block I/O enumeration found a present media handle")
     print("PASS: EFI application reached the post-discovery test point")
+    print("PASS: LocateDevicePath resolved the ESP filesystem handle")
+    print("PASS: LoadImage supplied a non-null DevicePath with an in-memory source")
+    print("PASS: child Loaded Image context and StartImage execution verified")
     print(debug_output.strip())
     return 0
 

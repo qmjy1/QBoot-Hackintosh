@@ -83,10 +83,50 @@ def main() -> int:
             f"{len(data)} bytes: {image.relative_to(ROOT)}"
         )
 
-    # Build a separate test-only x86_64 image that exits through isa-debug-exit
-    # after UEFI Block I/O enumeration. The production EFI images are unchanged.
+    # Build a tiny child EFI application. The parent will load its in-memory
+    # bytes while supplying the matching on-disk Device Path, then StartImage it.
     test_dir = ROOT / "build" / "uefi" / "qemu-test"
     test_dir.mkdir(parents=True, exist_ok=True)
+    child_source = ROOT / "boot" / "uefi" / "child_test.c"
+    child_obj = test_dir / "child_test.obj"
+    child_image = test_dir / "QBOOT-TEST-CHILD.EFI"
+    run([
+        clang, "-target", "x86_64-pc-windows-msvc", "-std=c11", "-O2",
+        "-ffreestanding", "-fno-stack-protector", "-fno-builtin",
+        "-Wall", "-Wextra", "-Werror", "-c",
+        str(child_source), "-o", str(child_obj),
+    ])
+    run([
+        linker, "/nologo", "/nodefaultlib", "/subsystem:efi_application",
+        "/machine:x64", "/entry:efi_main", "/opt:ref",
+        f"/out:{child_image}", str(child_obj),
+    ])
+    child_data = child_image.read_bytes()
+    if len(child_data) < 512 or child_data[:2] != b"MZ":
+        raise SystemExit(f"ERROR: {child_image} is not a valid PE image")
+    child_pe = int.from_bytes(child_data[0x3C:0x40], "little")
+    if child_data[child_pe:child_pe + 4] != b"PE\\0\\0":
+        raise SystemExit(f"ERROR: {child_image} has no PE signature")
+    child_header = [
+        "#ifndef QBOOT_TEST_CHILD_IMAGE_H",
+        "#define QBOOT_TEST_CHILD_IMAGE_H",
+        "static const unsigned char QBOOT_TEST_CHILD_IMAGE[] = {",
+    ]
+    for offset in range(0, len(child_data), 16):
+        child_header.append("    " + ", ".join(
+            f"0x{byte:02X}" for byte in child_data[offset:offset + 16]
+        ) + ",")
+    child_header.extend([
+        "};",
+        "#define QBOOT_TEST_CHILD_IMAGE_SIZE (sizeof(QBOOT_TEST_CHILD_IMAGE))",
+        "#endif",
+        "",
+    ])
+    (test_dir / "qboot_test_child_image.h").write_text(
+        "\\n".join(child_header), encoding="utf-8"
+    )
+
+    # Build a separate test-only x86_64 image; the production EFI images are unchanged.
     test_objects: list[str] = []
     for source, object_name in sources:
         obj = test_dir / object_name
@@ -95,7 +135,7 @@ def main() -> int:
             "-ffreestanding", "-fno-stack-protector", "-fno-builtin",
             "-fshort-wchar", "-Wall", "-Wextra", "-Werror",
             "-DQBOOT_UEFI_QEMU_TEST=1",
-            "-I", str(ROOT / "include"),
+            "-I", str(ROOT / "include"), "-I", str(test_dir),
             "-c", str(source), "-o", str(obj),
         ])
         test_objects.append(str(obj))
