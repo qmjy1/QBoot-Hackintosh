@@ -209,13 +209,11 @@ collect_memory:
     ret
 
 scan_disk:
-    ; BIOS chainload support is limited to 386+ EDD disks and primary MBR entries.
-    ; The stage 2 occupies LBA 1..8, so this legacy BIOS layout is not a GPT layout.
+    ; Legacy BIOS path is MBR-only. Expose at most four MBR entries in one menu.
     cmp byte [cpu_386_flag], 1
     jne .done
     cmp byte [boot_drive], 0x80
     jb .done
-
     mov word [disk_dap+2], 1
     mov word [disk_dap+4], 0x6000
     mov word [disk_dap+6], 0
@@ -230,6 +228,8 @@ scan_disk:
     jne .done
 
     mov byte [partition_count], 0
+    mov byte [primary_index], 1
+    mov byte [has_extended], 0
     mov si, 0x61BE
     mov cx, 4
 .next_entry:
@@ -238,39 +238,75 @@ scan_disk:
     jz .next
     cmp al, 0xEE
     je .gpt
-    ; Extended entries identify EBR containers, not boot sectors.
-    ; The current Stage 2 chainloader supports primary partitions only.
     cmp al, 0x05
-    je .next
+    je .extended
     cmp al, 0x0F
-    je .next
+    je .extended
     cmp al, 0x85
-    je .next
+    je .extended
     cmp byte [si], 0
-    je .status_ok
+    je .primary_status_ok
     cmp byte [si], 0x80
     jne .next
-.status_ok:
+.primary_status_ok:
     mov eax, [si+8]
     test eax, eax
     jz .next
+    mov [scan_partition_start], eax
     mov edx, [si+12]
     test edx, edx
     jz .next
+    dec edx
+    add eax, edx
+    jc .next
+    cmp byte [partition_count], 4
+    jae .next
     push cx
-    xor bx, bx
-    mov bl, [partition_count]
+    movzx bx, byte [partition_count]
     shl bx, 1
     shl bx, 1
     mov di, partition_lbas
     add di, bx
+    mov eax, [scan_partition_start]
     mov [di], eax
+    movzx bx, byte [partition_count]
+    mov di, partition_numbers
+    add di, bx
+    mov al, [primary_index]
+    mov [di], al
     inc byte [partition_count]
     pop cx
+    jmp .next
+
+.extended:
+    cmp byte [has_extended], 1
+    je .next
+    cmp byte [si], 0
+    je .extended_status_ok
+    cmp byte [si], 0x80
+    jne .next
+.extended_status_ok:
+    mov eax, [si+8]
+    test eax, eax
+    jz .next
+    mov [extended_base], eax
+    mov edx, [si+12]
+    test edx, edx
+    jz .next
+    add eax, edx
+    jc .next
+    mov [extended_limit], eax
+    mov byte [has_extended], 1
+
 .next:
+    inc byte [primary_index]
     add si, 16
     loop .next_entry
 
+    cmp byte [has_extended], 1
+    jne .report
+    call scan_ebr_chain
+.report:
     cmp byte [partition_count], 0
     je .done
     mov si, mbr_found
@@ -281,10 +317,170 @@ scan_disk:
     call print_hex8
     mov si, newline
     call puts
-    ret
+    xor bx, bx
+    mov byte [menu_index], 1
+.list_entries:
+    cmp bl, [partition_count]
+    jae .done
+    mov si, menu_entry_text
+    call puts
+    mov al, [menu_index]
+    call print_hex8
+    mov si, mbr_partition_text
+    call puts
+    mov al, [partition_numbers+bx]
+    call print_hex8
+    mov si, newline
+    call puts
+    inc bl
+    inc byte [menu_index]
+    jmp .list_entries
 .gpt:
     mov si, gpt_unsupported
     call puts
+.done:
+    ret
+
+; EBR entry 0 is relative to the current EBR; entry 1 is relative to the
+; extended-partition base. Bound traversal to 32 distinct EBR sectors.
+scan_ebr_chain:
+    mov eax, [extended_base]
+    mov [current_ebr], eax
+    mov byte [ebr_depth], 0
+    mov byte [logical_number], 5
+.next_ebr:
+    cmp byte [ebr_depth], 32
+    jae .done
+    mov eax, [current_ebr]
+    cmp eax, [extended_base]
+    jb .done
+    cmp eax, [extended_limit]
+    jae .done
+    xor cx, cx
+    mov cl, [ebr_depth]
+    mov di, ebr_visited
+.check_visited:
+    jcxz .record_visited
+    cmp eax, [di]
+    je .done
+    add di, 4
+    dec cx
+    jmp .check_visited
+.record_visited:
+    movzx bx, byte [ebr_depth]
+    shl bx, 1
+    shl bx, 1
+    mov [ebr_visited+bx], eax
+    inc byte [ebr_depth]
+    mov [disk_dap+8], eax
+    mov dword [disk_dap+12], 0
+    mov word [disk_dap+2], 1
+    mov word [disk_dap+4], 0x6000
+    mov word [disk_dap+6], 0
+    mov si, disk_dap
+    mov dl, [boot_drive]
+    mov ah, 0x42
+    int 0x13
+    jc .done
+    cmp word [0x61FE], 0xAA55
+    jne .done
+
+    ; Entry 0 is a data partition relative to this EBR.
+    mov si, 0x61BE
+    mov al, [si+4]
+    test al, al
+    jz .next_link
+    cmp al, 0x05
+    je .done
+    cmp al, 0x0F
+    je .done
+    cmp al, 0x85
+    je .done
+    cmp byte [si], 0
+    je .logical_status_ok
+    cmp byte [si], 0x80
+    jne .done
+.logical_status_ok:
+    mov eax, [si+8]
+    test eax, eax
+    jz .done
+    mov [ebr_relative], eax
+    mov eax, [si+12]
+    test eax, eax
+    jz .done
+    mov [ebr_size], eax
+    mov eax, [current_ebr]
+    add eax, [ebr_relative]
+    jc .done
+    cmp eax, [current_ebr]
+    jbe .done
+    mov [ebr_part_first], eax
+    mov edx, [ebr_size]
+    dec edx
+    add eax, edx
+    jc .done
+    mov [ebr_part_last], eax
+    mov eax, [ebr_part_first]
+    cmp eax, [extended_base]
+    jb .done
+    mov eax, [ebr_part_last]
+    cmp eax, [extended_limit]
+    jae .done
+    cmp byte [partition_count], 4
+    jae .done
+    movzx bx, byte [partition_count]
+    shl bx, 1
+    shl bx, 1
+    mov di, partition_lbas
+    add di, bx
+    mov eax, [ebr_part_first]
+    mov [di], eax
+    movzx bx, byte [partition_count]
+    mov di, partition_numbers
+    add di, bx
+    mov al, [logical_number]
+    mov [di], al
+    inc byte [partition_count]
+    inc byte [logical_number]
+
+.next_link:
+    mov si, 0x61CE
+    mov al, [si+4]
+    test al, al
+    jz .done
+    cmp al, 0x05
+    je .link_type_ok
+    cmp al, 0x0F
+    je .link_type_ok
+    cmp al, 0x85
+    jne .done
+.link_type_ok:
+    cmp byte [si], 0
+    je .link_status_ok
+    cmp byte [si], 0x80
+    jne .done
+.link_status_ok:
+    mov eax, [si+8]
+    test eax, eax
+    jz .done
+    mov [ebr_link_relative], eax
+    mov eax, [si+12]
+    test eax, eax
+    jz .done
+    mov [ebr_link_size], eax
+    mov eax, [extended_base]
+    add eax, [ebr_link_relative]
+    jc .done
+    cmp eax, [extended_base]
+    jb .done
+    cmp eax, [extended_limit]
+    jae .done
+    mov [current_ebr], eax
+    add eax, [ebr_link_size]
+    jc .done
+    cmp eax, [extended_limit]
+    ja .done
+    jmp .next_ebr
 .done:
     ret
 
@@ -391,6 +587,23 @@ boot_drive db 0
 cpu_386_flag db 0
 partition_count db 0
 partition_lbas dd 0, 0, 0, 0
+partition_numbers db 0, 0, 0, 0
+primary_index db 1
+has_extended db 0
+ebr_depth db 0
+logical_number db 5
+menu_index db 1
+extended_base dd 0
+extended_limit dd 0
+current_ebr dd 0
+scan_partition_start dd 0
+ebr_relative dd 0
+ebr_size dd 0
+ebr_part_first dd 0
+ebr_part_last dd 0
+ebr_link_relative dd 0
+ebr_link_size dd 0
+ebr_visited times 32 dd 0
 conventional_kb dw 0
 e820_count dw 0
 hex_byte db 0
@@ -416,11 +629,13 @@ memory_int12 db 'INT12 conventional memory KB: 0x',0
 kb_text db ' KB',13,10,0
 gpt_unsupported db 'GPT partitioning detected; BIOS MBR chainload is not used.',13,10,0
 mbr_found db 'Disk label: MBR',13,10,0
-partition_count_text db 'Primary partitions available: 0x',0
+partition_count_text db 'MBR partitions available: 0x',0
+menu_entry_text db 'Menu entry 0x',0
+mbr_partition_text db ' = MBR partition 0x',0
 chainload_message db 13,10,'QBOOT: chainloading selected partition',13,10,0
 chainload_failed db 13,10,'QBOOT: partition boot sector read/validation failed',13,10,0
 menu db 13,10,'BOOT MANAGER',13,10
-     db '1-4: chainload listed MBR primary partition',13,10
+     db '1-4: chainload listed primary/logical MBR partition',13,10
      db 'ESC: diagnostics',13,10
      db 'R: reboot',13,10,0
 no_entry db 13,10,'No boot entry selected.',13,10,0

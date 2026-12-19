@@ -34,7 +34,7 @@ def main() -> int:
         b"QBOOT STAGE1: loading stage2",
         b"QBOOT STAGE2",
         b"BOOT MANAGER",
-        b"1-4: chainload listed MBR primary partition",
+        b"1-4: chainload listed primary/logical MBR partition",
     )
 
     for cpu in (None, "486"):

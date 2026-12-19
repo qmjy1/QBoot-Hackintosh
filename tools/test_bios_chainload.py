@@ -60,30 +60,42 @@ def main() -> int:
     disk[:SECTOR] = first
     disk[SECTOR:SECTOR + len(second)] = second
 
-    # An extended container with one logical partition, followed by an
-    # independent primary partition. Stage 2 must skip the EBR container.
+    # Extended container, an independent primary partition, and two EBRs.
+    # The test selects logical partition 6 to verify traversal beyond the first EBR.
     ext_entry = 446
     disk[ext_entry] = 0x00
     disk[ext_entry + 4] = 0x0F
     disk[ext_entry + 8:ext_entry + 12] = (16).to_bytes(4, "little")
-    disk[ext_entry + 12:ext_entry + 16] = (32).to_bytes(4, "little")
+    disk[ext_entry + 12:ext_entry + 16] = (96).to_bytes(4, "little")
 
     primary_entry = 446 + 16
     disk[primary_entry] = 0x80
     disk[primary_entry + 1:primary_entry + 4] = bytes((0x01, 0x01, 0x00))
     disk[primary_entry + 4] = 0x83
     disk[primary_entry + 5:primary_entry + 8] = bytes((0xFE, 0xFF, 0xFF))
-    disk[primary_entry + 8:primary_entry + 12] = PARTITION_START.to_bytes(4, "little")
-    disk[primary_entry + 12:primary_entry + 16] = PARTITION_SECTORS.to_bytes(4, "little")
-    disk[510:512] = b"\x55\xAA"
+    disk[primary_entry + 8:primary_entry + 12] = (64).to_bytes(4, "little")
+    disk[primary_entry + 12:primary_entry + 16] = (8192).to_bytes(4, "little")
+    disk[510:512] = b"\\x55\\xAA"
 
-    ebr_offset = 16 * SECTOR
-    disk[ebr_offset + 446 + 4] = 0x83
-    disk[ebr_offset + 446 + 8:ebr_offset + 446 + 12] = (1).to_bytes(4, "little")
-    disk[ebr_offset + 446 + 12:ebr_offset + 446 + 16] = (8).to_bytes(4, "little")
-    disk[ebr_offset + 510:ebr_offset + 512] = b"\x55\xAA"
+    ebr1_offset = 16 * SECTOR
+    ebr1 = ebr1_offset + 446
+    disk[ebr1 + 4] = 0x83
+    disk[ebr1 + 8:ebr1 + 12] = (1).to_bytes(4, "little")
+    disk[ebr1 + 12:ebr1 + 16] = (8).to_bytes(4, "little")
+    link1 = ebr1 + 16
+    disk[link1 + 4] = 0x0F
+    disk[link1 + 8:link1 + 12] = (16).to_bytes(4, "little")
+    disk[link1 + 12:link1 + 16] = (80).to_bytes(4, "little")
+    disk[ebr1_offset + 510:ebr1_offset + 512] = b"\\x55\\xAA"
 
-    vbr_offset = PARTITION_START * SECTOR
+    ebr2_offset = 32 * SECTOR
+    ebr2 = ebr2_offset + 446
+    disk[ebr2 + 4] = 0xAF
+    disk[ebr2 + 8:ebr2 + 12] = (1).to_bytes(4, "little")
+    disk[ebr2 + 12:ebr2 + 16] = (10).to_bytes(4, "little")
+    disk[ebr2_offset + 510:ebr2_offset + 512] = b"\\x55\\xAA"
+
+    vbr_offset = 33 * SECTOR
     disk[vbr_offset:vbr_offset + SECTOR] = partition_vbr
     image.write_bytes(disk)
     serial.unlink(missing_ok=True)
@@ -104,21 +116,23 @@ def main() -> int:
         key_sent = False
         while time.monotonic() < deadline and process.poll() is None:
             output = read_log(serial)
-            if "BOOT MANAGER" in output and "Primary partitions available" in output:
+            if ("BOOT MANAGER" in output and
+                    "MBR partition 0x05" in output and
+                    "MBR partition 0x06" in output):
                 if not key_sent:
                     assert process.stdin is not None
-                    process.stdin.write("sendkey 1\n")
+                    process.stdin.write("sendkey 3\n")
                     process.stdin.flush()
                     key_sent = True
             if "QBOOT CHAINLOAD PASS" in output:
                 print("PASS: BIOS Stage 1 loaded Stage 2 from the MBR reserved area")
-                print("PASS: Stage 2 skipped the extended partition container")
-                print("PASS: Stage 2 enumerated the independent primary MBR partition")
-                print("PASS: selected primary VBR was validated and chainloaded")
+                print("PASS: Stage 2 enumerated an independent primary MBR partition")
+                print("PASS: Stage 2 followed two EBR records and listed logical partitions 5 and 6")
+                print("PASS: selected second logical partition VBR was validated and chainloaded")
                 return 0
             time.sleep(0.05)
 
-        print("FAIL: BIOS MBR chainload test did not reach the VBR marker")
+        print("FAIL: BIOS EBR logical-partition chainload test did not reach the VBR marker")
         print(read_log(serial)[-4000:])
         return 1
     finally:
