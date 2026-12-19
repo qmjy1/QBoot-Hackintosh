@@ -116,7 +116,7 @@ int main(void) {
         image, length, QBOOT_PE_MACHINE_X64, &info) == QBOOT_PE_E_INVALID);
 
     length = make_pe(QBOOT_PE_MACHINE_X64);
-    put32(image + 0x80u + 24u + 16u, 0x1100u);
+    put32(image + 0x80u + 24u + 0xF0u + 36u, 0x40000020u);
     assert(qboot_pe_validate(
         image, length, QBOOT_PE_MACHINE_X64, &info) == QBOOT_PE_E_INVALID);
 
