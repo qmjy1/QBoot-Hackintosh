@@ -1,67 +1,75 @@
 # QBoot-Hackintosh
 
-An independent, lightweight macOS boot manager for PC and Intel Mac hardware.
+An independent, lightweight boot manager project for Intel Macs and compatible x86 PCs.
 
-> **Status:** Phase 1 implementation has started. The repository now contains an experimental Legacy BIOS boot-sector prototype. No macOS compatibility is claimed.
+> **Status:** Experimental Phase 1/2 engineering prototypes. The repository now has a two-stage Legacy BIOS path, buildable UEFI IA32/x86_64 applications, and a host-tested read-only HFS+ catalog reader. **No macOS release is currently claimed to boot.**
 
-QBoot is a boot manager—not a general-purpose operating system, desktop, PE environment or disk utility suite. Its job is to discover boot choices, present a clear menu, load the selected boot chain and hand off control.
+QBoot is a boot manager, not an operating system, desktop, PE environment or disk maintenance suite. Its intended job is to discover boot choices, present a minimal menu, load a selected boot chain and transfer control safely.
 
-## Current implementation
+## Implemented prototypes
 
-The first executable milestone is a 16-bit Legacy BIOS boot sector:
+### Legacy BIOS
+- Stage 1 is a 512-byte boot sector and keeps its own instruction path within the original 8086 instruction set.
+- Stage 1 loads eight reserved sectors for Stage 2 using INT 13h Extensions (EDD), with a CHS fallback for floppy-class BIOS drives.
+- Stage 2 runs in real mode, performs a guarded 386/CPUID probe, reports long-mode capability when exposed, and collects an E820 memory map with an INT 12h fallback.
+- Stage 2 recognizes MBR and primary GPT signatures for basic disk-label discovery. It does not yet enumerate all partitions or chainload them.
+- QEMU serial smoke tests verify that Stage 1 enters Stage 2 and reaches the menu.
 
-- NASM builds an exactly 512-byte boot sector with the 0x55AA signature.
-- The boot sector uses 8086-compatible instructions and starts in BIOS real mode.
-- It displays a minimal text menu, reports the BIOS boot drive and accepts keyboard input.
-- ESC shows basic diagnostics; R requests a BIOS reboot.
-- COM1 serial output makes the boot UI testable in headless QEMU.
-- GitHub Actions builds the floppy image and runs a QEMU boot smoke test.
+### UEFI
+- Freestanding UEFI IA32 and x86_64 PE/COFF applications are built independently.
+- The current UEFI prototype displays a text-mode shell and enumerates Block I/O handles.
+- It does not yet locate HFS+ volumes through UEFI, load Apple boot.efi, or call LoadImage/StartImage.
 
-This is deliberately a boot-sector/UI prototype, not yet an OS chainloader. It does not discover partitions, read filesystems, load kernels, probe CPU features, or start macOS. The CPU line in diagnostics reports the execution mode only; it is not a CPU identification result.
+### HFS+
+- A portable, read-only HFS+/HFSX volume reader validates the volume header, reads the catalog B-tree leaf chain, locates /System/Library/CoreServices/boot.efi, and reads its data fork.
+- Host tests use a synthetic HFS+ image. The reader currently supports the first eight fork extents and an ASCII exact-match path only; extents-overflow traversal, full Unicode case folding, HFS wrappers, journal replay and live-disk integration are not implemented.
+- Finding boot.efi is discovery evidence, not proof that the firmware can load it or that macOS will boot.
 
 ## Build and test
 
-Requirements: Python 3 and NASM. QEMU system-x86 is additionally required for the emulator test.
+Requirements: Python 3, NASM, clang, lld-link and a C compiler. QEMU system-x86 is required for the BIOS emulator test.
 
 ~~~sh
 make check
+make core-test
 make bios-image
 make bios-test
+make uefi-build
+make test
 ~~~
 
-The image is written to build/qboot-bios.img as a 1.44 MiB floppy image. make bios-test boots it with QEMU and checks the serial-console menu. The image is an experimental artifact; do not install it to a real disk or overwrite an existing boot sector.
+Artifacts are written under build/:
+- qboot-bios.img: experimental 1.44 MiB floppy image.
+- uefi/ia32/BOOTIA32.EFI
+- uefi/x86_64/BOOTX64.EFI
+
+Do not write these prototype images to a real disk or overwrite an existing boot sector.
 
 ## Four phases
 
-1. **Phase 1 — Foundation:** repository/build infrastructure, BIOS and UEFI entry prototypes, CPU feature detection, memory/device discovery, text menu and safe handoff.
-2. **Phase 2 — Classic Intel OS X:** investigate and validate Intel Mac OS X 10.4–10.9, including historical firmware, kernels and filesystems.
-3. **Phase 3 — Later macOS:** expand validated support across later Intel macOS releases; investigate APFS, ACPI, SMBIOS, NVRAM and extension-loading integration.
-4. **Phase 4 — Independent product:** mature independent configuration, system discovery, polished graphical UI, diagnostics, security review and release engineering.
+1. **Phase 1 — Foundation:** BIOS and UEFI firmware entry, safe CPU detection, memory/device discovery, boot selection and handoff.
+2. **Phase 2 — Classic Intel OS X:** investigate and validate Intel Mac OS X 10.4–10.9, including historical EFI behavior, HFS+ and version-specific boot handoff.
+3. **Phase 3 — Later macOS:** validated later Intel macOS support; investigate APFS, ACPI, SMBIOS, NVRAM and extension-loading integration.
+4. **Phase 4 — Independent product:** independent configuration, refined graphical UI, system discovery, diagnostics, security review and release engineering.
 
-A phase is complete only with reproducible test evidence.
+A phase is complete only when its exit criteria have reproducible test evidence. The current prototypes advance Phase 1 and Phase 2 but do not complete either phase.
 
 ## Architecture scope
 
-- x86 16-bit BIOS bootstrap, 32-bit x86 where feasible, and x86_64.
-- UEFI IA32 and UEFI x86_64 as separate targets.
-- Intel Macs are a target subject to model and firmware limitations.
-- Apple Silicon requires a separate ARM64 and platform-security feasibility study; it is not part of the x86 boot core.
-- PowerPC is outside the initial project scope.
+- x86 16-bit BIOS bootstrap, guarded 32-bit operations and x86_64.
+- UEFI IA32 and UEFI x86_64 are separate firmware targets.
+- Intel Macs and generic PCs require separate hardware/firmware validation.
+- Apple Silicon requires a separate ARM64 and platform-security feasibility study.
+- PowerPC is outside the initial x86 project scope.
 
-**Important:** Running QBoot on a very old x86 CPU does not mean that CPU can run macOS. CPU instruction requirements, firmware, kernel architecture, graphics and drivers must be evaluated separately for each OS release.
+**Important:** Running QBoot on an old x86 CPU does not mean that CPU can run macOS. CPU architecture, firmware, kernel requirements, graphics and drivers must be validated separately for each OS release.
 
 ## Project layout
 
 ~~~text
-boot/       BIOS and UEFI entry stages
-arch/       architecture-specific low-level code
-core/       boot manager core and handoff logic
-firmware/   firmware interfaces and platform discovery
-fs/         read-only filesystem support experiments
-drivers/    minimal boot-time drivers
-ui/         text and graphical boot interfaces
-config/     configuration format and examples
-tests/      host and boot-image tests
+boot/       BIOS stages and UEFI applications
+core/       portable boot-manager and filesystem logic
+tests/      host and emulator regression tests
 tools/      build and validation utilities
 docs/       architecture, roadmap and compatibility records
 .github/    CI workflows
@@ -70,10 +78,10 @@ docs/       architecture, roadmap and compatibility records
 ## Principles
 
 1. Compatibility claims require reproducible evidence.
-2. Early stages must not assume CPUID, protected mode, long mode, SSE, SSE2 or AVX before checking availability.
+2. Early code never assumes CPUID, protected mode, long mode, SSE, SSE2 or AVX without detection.
 3. Graphics are optional; text mode remains available.
-4. Never overwrite an existing bootloader or firmware variables without explicit consent.
-5. Keep the product focused on booting and boot selection.
+4. No existing bootloader or firmware variable is overwritten without explicit consent.
+5. QBoot stays focused on boot selection and handoff.
 6. Respect third-party licenses, Apple software licensing and platform security requirements.
 
 ## License

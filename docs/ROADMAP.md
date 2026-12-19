@@ -2,39 +2,44 @@
 
 ## Phase 1 — Foundation
 
-**Goal:** establish reliable firmware entry paths and a minimal boot manager shell.
+**Goal:** establish reliable firmware entry paths and a minimal boot-manager shell.
 
-- [x] Define initial firmware entry contract for the BIOS boot-sector prototype.
-- [x] Implement a 16-bit Legacy BIOS boot-sector/UI prototype using 8086-compatible instructions.
-- [x] Add a NASM image builder and validate the 512-byte sector and 0x55AA signature.
-- [x] Add a headless QEMU smoke-test path and CI artifact publication.
-- [ ] Prototype UEFI IA32 and UEFI x86_64 applications.
-- [ ] Detect CPU identity and features without executing unsupported instructions.
-- [ ] Define memory-map and boot-device abstractions beyond the BIOS drive byte.
-- [ ] Implement configurable boot-entry discovery and a functional boot-selection menu.
-- [ ] Define safe chainload and handoff interfaces.
-- [ ] Record results by firmware, CPU generation and test environment.
+- [x] Define the Legacy BIOS Stage 1 execution contract.
+- [x] Implement a 512-byte 8086-instruction-set Stage 1 prototype.
+- [x] Implement a two-stage BIOS loader with EDD and floppy CHS fallback.
+- [x] Add guarded 386/CPUID probing and long-mode capability reporting.
+- [x] Collect BIOS E820 memory-map entries with INT 12h fallback.
+- [x] Add MBR/GPT signature recognition (partition enumeration remains incomplete).
+- [x] Build UEFI IA32 and x86_64 text-mode applications.
+- [x] Enumerate UEFI Block I/O handles in the prototype.
+- [x] Add host and QEMU regression tests plus CI artifacts.
+- [ ] Enumerate GPT/MBR partitions and detect supported filesystems on both firmware paths.
+- [ ] Add a validated, configurable boot-entry model and selection UI.
+- [ ] Implement safe BIOS chainload and UEFI LoadImage/StartImage handoff.
+- [ ] Complete firmware memory-map collection and ExitBootServices handoff for UEFI.
+- [ ] Test CPU guards on real pre-386, 386, 486 and modern hardware.
 
-**Current limitation:** the BIOS prototype displays a menu but has no disk/partition discovery, filesystem access, OS loader or chainload implementation. The QEMU boot/menu smoke test passed in GitHub Actions on 2026-12-19 (commit 4223964438936614fc37ac9ee46c0b614abecc8e); this validates the emulator path only, not physical BIOS hardware or macOS boot.
+**Current limitation:** BIOS Stage 2 is still a diagnostic real-mode shell. UEFI is a buildable text application and Block I/O enumerator, not a complete loader. No real hardware has been validated.
 
-**Exit criteria:** repeatable boot into the QBoot menu on documented BIOS and UEFI targets, safe fallback behavior and no unsupported instruction execution in early boot.
+## Phase 2 — Classic Intel Mac OS X (10.4–10.9)
 
-## Phase 2 — Classic Intel Mac OS X
+**Goal:** discover classic Intel Mac OS X installations and validate release-specific handoff.
 
-**Goal:** investigate Intel releases of Mac OS X 10.4–10.9.
+- [x] Record the common Intel Mac EFI boot path and distinguish it from BIOS/CSM boot.
+- [x] Document the HFS+ volume-header, catalog B-tree and file-fork/extent structures.
+- [x] Implement a read-only HFS+/HFSX volume-header and catalog-leaf prototype.
+- [x] Locate /System/Library/CoreServices/boot.efi in a synthetic HFS+ test volume.
+- [ ] Add GPT Apple_HFS partition discovery to BIOS and UEFI disk adapters.
+- [ ] Add extents-overflow B-tree support and complete HFS+ Unicode comparison.
+- [ ] Integrate the HFS+ reader with BIOS/UEFI block-device interfaces.
+- [ ] Validate Intel Mac OS X 10.4, 10.5, 10.6, 10.7, 10.8 and 10.9 boot.efi handoff separately.
+- [ ] Test legally obtained installation media on suitable Intel Mac hardware and documented VMs.
+- [ ] Verify recovery and installer volume discovery by release.
+- [ ] Record model-specific firmware and CPU limitations.
 
-- [ ] Build a release-by-release boot requirements matrix.
-- [ ] Study historical Apple EFI and BIOS-era boot behavior.
-- [ ] Prototype HFS+ discovery and read-only access.
-- [ ] Validate version-specific boot handoff paths.
-- [ ] Test with legally obtained media on suitable hardware or VMs.
-- [ ] Document model-specific limitations.
-
-**Exit criteria:** version-specific test evidence. Detection or successful handoff must not be described as a fully working OS boot.
+**Current limitation:** the HFS+ reader is host-tested against synthetic data only. It is not yet integrated into the firmware applications, and no release-specific Apple loader has been executed. Detection is not boot support.
 
 ## Phase 3 — Later Intel macOS
-
-**Goal:** expand validated support for later Intel macOS releases.
 
 - [ ] Research release-specific boot and kernel requirements.
 - [ ] Investigate APFS container and volume discovery.
@@ -43,21 +48,15 @@
 - [ ] Test Intel PC and Intel Mac targets separately.
 - [ ] Maintain a verified compatibility matrix.
 
-**Exit criteria:** repeatable, documented boot tests for every claimed OS/firmware/hardware combination.
-
 ## Phase 4 — Independent product
 
-**Goal:** deliver a polished and maintainable boot manager.
-
 - [ ] Finalize independent configuration format.
-- [ ] Deliver minimal graphical UI and text fallback.
-- [ ] Add boot-entry discovery and clear error reporting.
+- [ ] Deliver a minimal graphical UI and text fallback.
+- [ ] Add full boot-entry discovery and clear error reporting.
 - [ ] Add configuration validation and QBoot-config backup/restore.
 - [ ] Add themes and optional lightweight effects.
 - [ ] Complete security review, documentation and release process.
 - [ ] Document safe installation and uninstallation.
-
-**Exit criteria:** release-quality artifacts, reproducible CI, documented compatibility and no dependency on OpenCore as the product core.
 
 ## Out of scope for the initial four phases
 

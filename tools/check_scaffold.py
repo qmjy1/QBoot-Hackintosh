@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the required QBoot project and first BIOS prototype files."""
+"""Validate required QBoot source, test, documentation and build files."""
 from pathlib import Path
 import sys
 
@@ -13,12 +13,19 @@ REQUIRED = (
     "docs/COMPATIBILITY.md",
     "docs/UI-DESIGN.md",
     "boot/bios/stage1.asm",
+    "boot/bios/stage2.asm",
+    "boot/uefi/main.c",
+    "core/hfsplus.h",
+    "core/hfsplus.c",
+    "tests/test_hfsplus.c",
     "tools/build_bios.py",
     "tools/test_bios_qemu.py",
+    "tools/build_uefi.py",
+    "tools/test_core.py",
 )
 missing = [name for name in REQUIRED if not (ROOT / name).is_file()]
 if missing:
-    print("FAIL: missing required project files:")
+    print("FAIL: missing required QBoot files:")
     for name in missing:
         print(f"  - {name}")
     sys.exit(1)

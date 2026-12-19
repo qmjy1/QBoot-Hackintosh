@@ -9,27 +9,34 @@ permissions:
   contents: read
 
 jobs:
-  bios-prototype:
-    name: Build and boot Legacy BIOS prototype
+  foundation:
+    name: BIOS, UEFI and HFS+ foundation tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
-      - name: Install assembler and emulator
+      - name: Install build and emulator tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes nasm qemu-system-x86
-      - name: Validate repository scaffold
+          sudo apt-get install --yes nasm qemu-system-x86 clang lld
+      - name: Validate source layout
         run: make check
-      - name: Build BIOS image
+      - name: Test portable HFS+ reader
+        run: make core-test
+      - name: Build BIOS stages
         run: make bios-image
-      - name: Boot BIOS image in QEMU
+      - name: Boot BIOS stages in QEMU
         run: make bios-test
-      - name: Upload BIOS image
+      - name: Build UEFI IA32 and x86_64 applications
+        run: make uefi-build
+      - name: Upload experimental boot artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: qboot-legacy-bios-prototype
-          path: build/qboot-bios.img
+          name: qboot-phase1-foundation
+          path: |
+            build/qboot-bios.img
+            build/uefi/ia32/BOOTIA32.EFI
+            build/uefi/x86_64/BOOTX64.EFI
           if-no-files-found: error
