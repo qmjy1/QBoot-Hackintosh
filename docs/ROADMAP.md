@@ -42,6 +42,7 @@
 - [x] Connect UEFI Block I/O, partition parsing and HFS+ boot-file discovery.
 - [x] Add a UEFI LoadImage/StartImage launch path for a selected boot.efi buffer.
 - [x] Validate boot.efi PE/COFF machine, PE32/PE32+ magic, EFI Application subsystem, section ranges and executable entry-point bounds before LoadImage.
+- [x] Emit stable PE validation failure stages and preserve the specific validation status in UEFI diagnostics.
 - [x] Honor the catalog B-tree keyCompareType for ASCII case-folded HFS+ and binary HFSX path lookup.
 - [x] Add bounded extents-overflow B-tree traversal for the CatalogFile and discovered boot.efi data fork, with synthetic overflow and multi-extent read tests.
 - [ ] Complete HFS+ Unicode normalization/collation and case-folding behavior.

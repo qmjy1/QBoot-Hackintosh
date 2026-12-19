@@ -43,6 +43,24 @@ Cover at least:
 
 If QBoot loses control after handoff and cannot observe the OS failure, it must say: "QBoot handed off control; the subsequent failure was not observable by QBoot." Do not claim a root cause without OS evidence or a captured log.
 
+## Implemented PE/COFF validation stage codes
+
+The current UEFI loader emits `QBOOT_STAGE=PE_VALIDATION_FAILED`, a stable internal error value in `QBOOT_PE_STATUS`, and the validator stage in `QBOOT_PE_STAGE`. Stage numbers are part of the diagnostic contract and must not be renumbered after release:
+
+| Stage | Meaning |
+|---:|---|
+| 1 | DOS header and initial image bounds |
+| 2 | PE signature and COFF header bounds |
+| 3 | COFF machine type, section count and executable-image flags |
+| 4 | Optional-header bounds |
+| 5 | PE32/PE32+ format and data-directory count |
+| 6 | EFI Application subsystem and image geometry |
+| 7 | Section-table bounds |
+| 8 | Section virtual/raw ranges, alignment and overlap |
+| 9 | Executable entry-point coverage |
+
+The status value distinguishes malformed images, architecture/optional-header mismatch and a non-EFI-Application subsystem. A stage identifies where validation stopped; it does not by itself prove why a vendor image is incompatible with a particular firmware.
+
 ## Error taxonomy and examples
 
 Each error must have a stable code, such as `QBD-<STAGE>-<NNNN>`, and documented remediation.
