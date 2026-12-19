@@ -48,7 +48,7 @@ static size_t add_file(uint8_t *node, size_t pos, uint32_t parent,
         put16(node + pos + 8 + i * 2, (uint16_t)(unsigned char)name[i]);
     data = pos + 2 + key_len;
     put16(node + data, 2);
-    put32(node + data + 8, file_id);
+    put32(node + data + 4, file_id); /* CatalogFile.fileID */
     put64(node + data + 88, 516);
     put32(node + data + 100, 2);
     put32(node + data + 104, 6);
@@ -112,8 +112,8 @@ static void make_test_image(void) {
     extents_leaf[16] = 0;         /* data fork */
     put32(extents_leaf + 18, 19); /* boot.efi file ID */
     put32(extents_leaf + 22, 1);  /* first allocation block not inline */
-    put32(extents_leaf + 24, 8);  /* physical start block */
-    put32(extents_leaf + 28, 1);  /* physical block count */
+    put32(extents_leaf + 26, 8);  /* physical start block */
+    put32(extents_leaf + 30, 1);  /* physical block count */
     put16(extents_leaf + 510, 14);
     put16(extents_leaf + 508, 90);
 
@@ -129,35 +129,7 @@ int main(void) {
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
     assert(volume.allocation_block_size == 512);
     assert(volume.catalog_node_size == 512);
-    {
-        int find_result = qboot_hfsplus_find_macos_boot_efi(&volume, &file);
-        fprintf(stderr,
-                "DEBUG find=%d file_id=%u inline=%u/%u first=%u count=%u "
-                "tree=%u nodes=%u leaf=%u extfork=%u/%u "
-                "leaf_kind=%u records=%u link=%u keylen=%u fork=%u id=%u start=%u "
-                "data_first=%u data_count=%u\n",
-                find_result, file.file_id, file.data_fork.extent_count,
-                file.data_fork.total_blocks,
-                file.data_fork.extents[0].start_block,
-                file.data_fork.extents[0].block_count,
-                volume.extents_tree_available, volume.extents_total_nodes,
-                volume.extents_first_leaf, volume.extents_fork.extent_count,
-                volume.extents_fork.total_blocks, image[11 * 512 + 8],
-                (unsigned)((image[11 * 512 + 10] << 8) | image[11 * 512 + 11]),
-                (unsigned)((image[11 * 512] << 24) | (image[11 * 512 + 1] << 16) |
-                           (image[11 * 512 + 2] << 8) | image[11 * 512 + 3]),
-                (unsigned)((image[11 * 512 + 14] << 8) | image[11 * 512 + 15]),
-                image[11 * 512 + 16],
-                (unsigned)((image[11 * 512 + 18] << 24) | (image[11 * 512 + 19] << 16) |
-                           (image[11 * 512 + 20] << 8) | image[11 * 512 + 21]),
-                (unsigned)((image[11 * 512 + 22] << 24) | (image[11 * 512 + 23] << 16) |
-                           (image[11 * 512 + 24] << 8) | image[11 * 512 + 25]),
-                (unsigned)((image[11 * 512 + 24] << 24) | (image[11 * 512 + 25] << 16) |
-                           (image[11 * 512 + 26] << 8) | image[11 * 512 + 27]),
-                (unsigned)((image[11 * 512 + 28] << 24) | (image[11 * 512 + 29] << 16) |
-                           (image[11 * 512 + 30] << 8) | image[11 * 512 + 31]));
-        assert(find_result == QBOOT_HFS_OK);
-    }
+    assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_OK);
     assert(file.file_id == 19 && file.data_fork.extent_count == 2);
     assert(file.data_fork.logical_size == 516);
     assert(qboot_hfsplus_read_file(&volume, &file, 508, contents, sizeof(contents)) == QBOOT_HFS_OK);

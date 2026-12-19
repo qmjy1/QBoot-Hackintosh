@@ -419,7 +419,10 @@ static int find_child(const qboot_hfsplus_volume *v, uint32_t parent_id,
             }
             if (record_type != 2 || data_offset + 168u > end)
                 return QBOOT_HFS_E_NOT_FOUND;
-            *child_id = be32(node + data_offset + 8);
+            /* CatalogFile.fileID is at +4; CatalogFolder.folderID is +8. */
+            *child_id = be32(node + data_offset + 4);
+            if (!*child_id)
+                return QBOOT_HFS_E_INVALID;
             return parse_fork(node + data_offset + 88,
                               v->total_allocation_blocks, data_fork);
         }
