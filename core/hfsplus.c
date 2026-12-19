@@ -205,6 +205,7 @@ int qboot_hfsplus_open(
         uint32_t node_size;
         uint32_t total_nodes;
         uint32_t first_leaf;
+        uint8_t compare_type;
 
         result = read_fork(v, &v->catalog_fork, 0,
                            node_prefix, sizeof(node_prefix));
@@ -216,6 +217,9 @@ int qboot_hfsplus_open(
         node_size = be16(node_prefix + 32);
         total_nodes = be32(node_prefix + 36);
         first_leaf = be32(node_prefix + 24);
+        compare_type = node_prefix[51];
+        if (compare_type != 0xCF && compare_type != 0xBC)
+            return QBOOT_HFS_E_UNSUPPORTED;
         if (node_size < 512 || node_size > 32768 ||
             (node_size & (node_size - 1u)) != 0 ||
             !total_nodes || !first_leaf || first_leaf >= total_nodes ||
@@ -225,12 +229,14 @@ int qboot_hfsplus_open(
         v->catalog_node_size = node_size;
         v->catalog_total_nodes = total_nodes;
         v->catalog_first_leaf = first_leaf;
+        v->catalog_case_sensitive = (uint8_t)(compare_type == 0xBC);
     }
 
     return QBOOT_HFS_OK;
 }
 
 static int name_matches_ascii(
+    const qboot_hfsplus_volume *v,
     const uint8_t *key, uint16_t key_length, const char *name) {
     uint16_t units;
     size_t i;
@@ -245,6 +251,12 @@ static int name_matches_ascii(
     for (i = 0; i < length; ++i) {
         uint16_t ch = be16(key + 8 + i * 2);
         unsigned char expected = (unsigned char)name[i];
+        if (!v->catalog_case_sensitive) {
+            if (ch >= 'A' && ch <= 'Z')
+                ch = (uint16_t)(ch + ('a' - 'A'));
+            if (expected >= 'A' && expected <= 'Z')
+                expected = (unsigned char)(expected + ('a' - 'A'));
+        }
         if (ch != expected)
             return 0;
     }
@@ -302,7 +314,7 @@ static int find_child(
 
             record_parent = be32(node + start + 2);
             if (record_parent != parent_id ||
-                !name_matches_ascii(node + start, key_length, name))
+                !name_matches_ascii(v, node + start, key_length, name))
                 continue;
 
             data_offset = (size_t)start + 2u + key_length;

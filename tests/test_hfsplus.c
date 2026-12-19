@@ -102,11 +102,12 @@ static void make_test_image(void) {
     put32(header_node + 28, 1);   /* Last leaf */
     put16(header_node + 32, 512); /* Node size */
     put32(header_node + 36, 2);   /* Total nodes: packed header record offset 22 + 14 */
+    header_node[51] = 0xCF;       /* HFS case-folding catalog key compare */
 
     leaf[8] = 0xFF;               /* Leaf node */
     put16(leaf + 10, 4);
     starts[0] = (uint16_t)pos;
-    pos = add_folder(leaf, pos, 0, 2, "System", 16);
+    pos = add_folder(leaf, pos, 0, 2, "sYsTeM", 16);
     starts[1] = (uint16_t)pos;
     pos = add_folder(leaf, pos, 1, 16, "Library", 17);
     starts[2] = (uint16_t)pos;
@@ -142,8 +143,11 @@ int main(void) {
     make_test_image();
     put16(image + 1024, 0x4858); /* HFSX */
     put16(image + 1024 + 2, 5);
+    image[5 * 512 + 51] = 0xBC; /* HFSX binary, case-sensitive keys */
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
     assert(volume.is_hfsx == 1);
+    assert(volume.catalog_case_sensitive == 1);
+    assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_NOT_FOUND);
 
     make_test_image();
     put16(image + 1024 + 2, 5); /* H+ must carry version 4. */
@@ -153,7 +157,8 @@ int main(void) {
     put32(image + 1024 + 44, 128);
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
 
-    puts("PASS: HFS+ volume header and catalog B-tree");
+    puts("PASS: HFS+ case-folded ASCII catalog lookup");
+    puts("PASS: HFSX binary case-sensitive catalog lookup");
     puts("PASS: /System/Library/CoreServices/boot.efi discovery");
     puts("PASS: read-only data-fork access and invalid-volume rejection");
     return 0;

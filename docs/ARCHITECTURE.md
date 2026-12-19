@@ -12,8 +12,9 @@ QBoot-Hackintosh is a boot manager. It discovers boot choices, presents selectio
 - Stage 1 stays within the original 8086 instruction set, initializes a real-mode stack, saves DL, and loads eight sectors beginning at LBA 1 to physical address 0x8000.
 - INT 13h Extensions (EDD) is preferred. CHS fallback is limited to floppy-class drives; hard disks without EDD fail closed rather than using guessed geometry.
 - Stage 2 stays in real mode. A FLAGS-based guard precedes 386-specific instructions. CPUID executes only after checking EFLAGS.ID.
-- Stage 2 records up to 32 E820 entries at 0x5000, with INT 12h as the early-BIOS fallback. It recognizes MBR and primary GPT signatures, but does not yet enumerate BIOS partitions or chainload them.
-- The BIOS menu is diagnostic only. It does not modify disks or start an operating system.
+- Stage 2 records up to 32 E820 entries at 0x5000, with INT 12h as the early-BIOS fallback. On 386+ EDD hard disks it reads the MBR, enumerates up to four primary entries, and offers numbered chainload choices.
+- A selected partition's first sector is read to 0x7C00, its 0x55AA signature is checked, and control is transferred with the original drive number in DL. QEMU tests this with a dedicated VBR marker.
+- This layout reserves LBA 1-8 for Stage 2, so it is not a GPT BIOS layout: LBA 1 is the GPT primary header. The BIOS path is MBR-only. GPT is handled through UEFI. Extended/logical MBR partitions remain unsupported.
 
 ### UEFI IA32 and x86_64
 
@@ -38,11 +39,11 @@ The HFS+ reader is firmware-independent. Its storage contract is a read-only byt
 It currently:
 - Validates HFS+ version 4 and HFSX version 5 volume headers, allocation block size and volume bounds.
 - Reads the catalog B-tree header and follows linked leaf nodes.
-- Locates the exact ASCII path /System/Library/CoreServices/boot.efi.
+- Locates the ASCII path /System/Library/CoreServices/boot.efi and honors the catalog B-tree key comparison type for ASCII case-folded or binary matching.
 - Reads the file data fork through the first eight inline extents.
 - Returns an explicit unsupported result if the file requires extents-overflow records.
 
-Not yet implemented: full Unicode/case-folding comparisons, extents-overflow B-tree traversal, HFS wrapper support, HFS journal replay, APFS, and a live BIOS block-device adapter. Catalog scratch storage is static, so this parser is single-threaded and non-reentrant.
+Not yet implemented: full Unicode normalization/collation, extents-overflow B-tree traversal, HFS wrapper support, HFS journal replay, APFS, and a live BIOS HFS+ block-device adapter. Catalog scratch storage is static, so this parser is single-threaded and non-reentrant.
 
 ## CPU compatibility
 

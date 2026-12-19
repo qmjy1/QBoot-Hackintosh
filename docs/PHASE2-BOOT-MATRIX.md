@@ -32,10 +32,10 @@ The portable parser validates the primary GPT header checksum and full partition
 The current reader is read-only and supports synthetic HFS+ v4/HFSX v5 volumes. It:
 1. Validates the volume header, allocation geometry and volume bounds.
 2. Reads the catalog B-tree header and follows linked leaf nodes.
-3. Locates the exact ASCII path /System/Library/CoreServices/boot.efi.
+3. Locates the ASCII path /System/Library/CoreServices/boot.efi and honors the B-tree keyCompareType for ASCII case-folded or binary matching.
 4. Reads the file's data fork through the first eight inline extents.
 
-The reader does not yet implement extents-overflow B-tree traversal, full Unicode/case-folding, HFS wrappers or journal replay. It is single-threaded and uses static catalog scratch storage. APFS is outside Phase 2.
+The reader does not yet implement extents-overflow B-tree traversal, full Unicode normalization/collation, HFS wrappers or journal replay. It is single-threaded and uses static catalog scratch storage. APFS is outside Phase 2.
 
 ## UEFI launch integration
 

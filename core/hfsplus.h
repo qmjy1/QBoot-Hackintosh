@@ -50,6 +50,7 @@ typedef struct {
     uint32_t catalog_total_nodes;
     uint32_t catalog_first_leaf;
     uint8_t is_hfsx;
+    uint8_t catalog_case_sensitive;
     qboot_hfsplus_fork catalog_fork;
 } qboot_hfsplus_volume;
 

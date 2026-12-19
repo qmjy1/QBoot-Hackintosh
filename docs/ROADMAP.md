@@ -9,20 +9,22 @@
 - [x] Load a second stage via EDD with a floppy CHS fallback.
 - [x] Add guarded pre-386/386+ and CPUID/long-mode checks.
 - [x] Collect BIOS E820 memory entries with an INT 12h fallback.
-- [x] Recognize MBR and primary GPT signatures in the BIOS stage.
+- [x] Enumerate primary MBR partitions in BIOS Stage 2 on 386+ EDD disks.
+- [x] Validate a selected MBR partition boot-sector signature and chainload it in QEMU.
+- [x] Keep BIOS Stage 1's 64-byte MBR partition-table region intact.
 - [x] Build UEFI IA32 and x86_64 PE/COFF applications.
 - [x] Enumerate UEFI Block I/O devices.
 - [x] Add a read-only MBR/GPT parser with primary GPT CRC checks.
 - [x] Add BIOS QEMU and portable host regression tests.
 - [x] Connect UEFI Block I/O to partition and HFS+ discovery.
 - [x] Add a UEFI keyboard menu and LoadImage/StartImage call path.
-- [ ] Enumerate BIOS partitions and implement a bounded, safe legacy chainload path.
+- [ ] Add extended/logical MBR partition support and broader physical BIOS validation.
 - [ ] Validate UEFI boot menu and Block I/O behavior on actual IA32 and x86_64 firmware.
 - [ ] Provide and validate the appropriate device path and loaded-image context for child EFI applications.
 - [ ] Test CPU fallback behavior on physical pre-386, 386, 486 and modern systems.
 - [ ] Perform memory-map, error-path, malformed-media and security testing on supported firmware.
 
-**Current evidence:** GitHub Actions verifies the 512-byte BIOS sector, BIOS Stage 1→Stage 2 boot in QEMU, firmware memory reporting, host HFS+/GPT tests, and builds both EFI architectures. It does not exercise EFI firmware at runtime or prove physical-hardware compatibility.
+**Current evidence:** GitHub Actions verifies the 512-byte MBR-compatible BIOS sector, Stage 1→Stage 2 boot, primary MBR VBR chainload, firmware memory reporting, host HFS+/GPT tests, and both EFI builds. It does not exercise EFI firmware at runtime or prove physical-hardware compatibility.
 
 **Exit criteria:** documented physical or firmware-emulator boot to the menu on each claimed BIOS/UEFI target, safe failure paths, and a reviewed handoff contract with reproducible test evidence.
 
@@ -36,7 +38,8 @@
 - [x] Validate Apple_HFS GPT GUID and legacy MBR 0xAF recognition.
 - [x] Connect UEFI Block I/O, partition parsing and HFS+ boot-file discovery.
 - [x] Add a UEFI LoadImage/StartImage launch path for a selected boot.efi buffer.
-- [ ] Add extents-overflow B-tree traversal and complete Unicode/case-folding behavior.
+- [x] Honor the catalog B-tree keyCompareType for ASCII case-folded HFS+ and binary HFSX path lookup.
+- [ ] Add extents-overflow B-tree traversal and complete Unicode normalization/case-folding behavior.
 - [ ] Add HFS wrapper handling and robust journal policy; remain read-only.
 - [ ] Handle GPT backup headers and extended/logical MBR partitions.
 - [ ] Provide correct EFI device path and loaded-image context where required by Apple loaders.

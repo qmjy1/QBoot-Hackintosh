@@ -11,8 +11,9 @@ QBoot is a boot manager, not an operating system, desktop, PE environment or dis
 ### Legacy BIOS
 - Stage 1 is a 512-byte boot sector and uses the original 8086 instruction set.
 - Stage 1 loads eight reserved sectors to physical address 0x8000 using INT 13h Extensions (EDD); floppy-class BIOS systems can use a CHS fallback.
-- Stage 2 performs guarded 386/CPUID capability checks, reports long-mode support, collects up to 32 E820 entries with an INT 12h fallback, and recognizes MBR/GPT signatures.
-- It is still a diagnostic shell: it does not enumerate BIOS partitions or chainload an OS.
+- Stage 2 performs guarded 386/CPUID capability checks, reports long-mode support, and collects up to 32 E820 entries with an INT 12h fallback.
+- On 386+ EDD hard-disk boots it enumerates up to four primary MBR partitions. A selected partition's first sector is read to 0x7C00, checked for the 0x55AA signature, and chainloaded.
+- The BIOS path is deliberately MBR-only: Stage 2 occupies LBA 1-8, which overlaps a GPT primary header/table area. Use UEFI for GPT disks. Extended/logical MBR partitions are not supported.
 
 ### UEFI IA32 and x86_64
 - Separate freestanding PE/COFF EFI applications are built and checked for the expected PE machine type and EFI_APPLICATION subsystem.
@@ -22,9 +23,9 @@ QBoot is a boot manager, not an operating system, desktop, PE environment or dis
 
 ### Partition and HFS+ core
 - The read-only partition parser validates GPT header and partition-array CRCs, recognizes Apple_HFS GPT GUIDs and legacy MBR type 0xAF.
-- The HFS+ reader validates HFS+ v4 / HFSX v5 volume headers, reads the catalog B-tree leaf chain, finds the exact ASCII path to boot.efi, and reads its data fork.
+- The HFS+ reader validates HFS+ v4 / HFSX v5 volume headers, reads the catalog B-tree leaf chain, and finds the ASCII CoreServices/boot.efi path. It honors the B-tree key comparison type for ASCII case-folding or binary comparison.
 - The test suite includes synthetic HFS+/HFSX volumes, a file read crossing two extents, GPT CRC validation and MBR/GPT Apple_HFS discovery.
-- The parser currently supports the first eight inline extents only. Extents-overflow traversal, full Unicode case folding, HFS wrapper handling and journal replay remain incomplete. These core modules are connected to UEFI Block I/O; they are not connected to the BIOS path.
+- The parser currently supports the first eight inline extents only. Extents-overflow traversal, full Unicode collation/normalization, HFS wrapper handling and journal replay remain incomplete. These core modules are connected to UEFI Block I/O; they are not connected to the BIOS path.
 
 ## Build and test
 

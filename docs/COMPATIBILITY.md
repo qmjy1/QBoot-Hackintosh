@@ -6,13 +6,13 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 
 | Target | Intended role | Current evidence | Status |
 |---|---|---|---|
-| Legacy BIOS, 16-bit entry | Stage 1 and Stage 2 | QEMU two-stage boot and memory-discovery smoke test | Emulator only |
+| Legacy BIOS, 16-bit entry | Stage 1 and Stage 2 | 512-byte MBR boot sector, Stage 2 and MBR VBR chainload in QEMU | Emulator only |
 | 8086/286 | Earliest CPU path | Stage 1 instruction subset is restricted; no period hardware test | Unverified |
-| 386/486 | Guarded Stage 2 path | FLAGS/CPUID guard code; no period hardware test | Unverified |
-| x86_64 PC, BIOS | Main legacy target | Diagnostic menu; no partition enumeration or OS handoff | Partial |
-| UEFI IA32 | 32-bit EFI app | Build and PE checks; Block I/O/HFS+ discovery and EFI launch code compiled | Runtime unverified |
-| UEFI x86_64 | 64-bit EFI app | Build and PE checks; Block I/O/HFS+ discovery and EFI launch code compiled | Runtime unverified |
-| Intel Mac EFI | Apple firmware adapter | EFI path researched; no actual Mac model tested | Unverified |
+| 386/486 | Guarded Stage 2 and EDD path | FLAGS/CPUID guard code; QEMU uses a modern emulated CPU | Physical hardware unverified |
+| x86_64 PC, BIOS | Legacy boot-manager target | MBR primary partitions can be chainloaded in QEMU | Emulator only |
+| UEFI IA32 | 32-bit EFI app | PE/COFF build; Block I/O/GPT/HFS+ discovery and LoadImage/StartImage code compiled | Runtime unverified |
+| UEFI x86_64 | 64-bit EFI app | PE/COFF build; Block I/O/GPT/HFS+ discovery and LoadImage/StartImage code compiled | Runtime unverified |
+| Intel Mac EFI | Apple firmware adapter | EFI boot path researched; no actual Mac model tested | Unverified |
 | Apple Silicon | Separate architecture/security study | Not part of x86 boot core | Out of scope |
 | PowerPC Mac | Historical architecture | Not part of initial project | Out of scope |
 
@@ -20,16 +20,19 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 
 | Format | Current evidence | Status |
 |---|---|---|
-| MBR | BIOS stage recognizes signature; portable parser enumerates primary entries and recognizes type 0xAF | Host tests; BIOS adapter pending |
-| GPT | Portable parser validates primary header and entry-array CRC, enumerates Apple_HFS GUIDs; UEFI code consumes it | Host tests; live firmware runtime unverified |
-| HFS+ | Synthetic H+ image tests, catalog lookup and two-extent data read; UEFI code scans Apple_HFS candidates | Synthetic tests only |
-| HFSX | Synthetic HX v5 validation tests | Synthetic tests only |
+| MBR primary | BIOS Stage 2 enumerates up to four primary entries and chainloads a VBR after 0x55AA validation; host parser tests primary entries | QEMU + host tests; extended/logical partitions unsupported |
+| GPT primary | Portable parser validates header and entry-array CRC; UEFI code uses it to discover Apple_HFS entries | Host tests and EFI build; firmware runtime unverified |
+| HFS+ | Synthetic H+ tests cover catalog traversal, ASCII case-folded lookup and a file read crossing two extents; UEFI code integrates the reader | Synthetic tests only |
+| HFSX | Synthetic HX v5 test covers binary case-sensitive catalog comparison | Synthetic tests only |
 | Extents overflow | Not implemented | Unsupported |
+| Full Unicode normalization/collation | Not implemented | Unsupported |
 | HFS wrapper | Not implemented | Unsupported |
 | HFS journal replay | Not implemented | Unsupported |
 | APFS | Not implemented | Out of Phase 2 scope |
 
-The HFS reader supports only the first eight inline extents, exact ASCII path matching and synthetic test volumes. It is not a complete HFS+ implementation.
+The HFS reader supports the first eight inline extents in each fork. It handles ASCII path comparison according to the catalog B-tree comparison type, but it does not implement the complete HFS+ Unicode normalization and collation rules.
+
+The BIOS Stage 2 occupies LBA 1-8. This layout is for legacy MBR disks only; LBA 1 is the GPT primary header. Use UEFI for GPT disks.
 
 ## Classic Intel OS X releases
 
