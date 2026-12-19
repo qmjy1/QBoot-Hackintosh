@@ -57,7 +57,7 @@ def main() -> int:
         "-device", "isa-debugcon,iobase=0xE9,chardev=debugcon",
         "-device", "isa-debug-exit,iobase=0xF4,iosize=0x01",
         "-display", "none", "-serial", "none", "-monitor", "none",
-        "-net", "none", "-no-reboot", "-no-shutdown",
+        "-net", "none", "-no-reboot",
     ]
     print("+", " ".join(command))
     try:
