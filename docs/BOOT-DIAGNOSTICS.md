@@ -43,6 +43,15 @@ Cover at least:
 
 If QBoot loses control after handoff and cannot observe the OS failure, it must say: "QBoot handed off control; the subsequent failure was not observable by QBoot." Do not claim a root cause without OS evidence or a captured log.
 
+## Implemented BIOS chainload diagnostics
+
+The BIOS Stage 2 chainloader distinguishes two failures and preserves the affected disk/partition context:
+
+- `QBD-BIOS-CHAINLOAD-READ-0001`: INT 13h Extensions (`AH=42h`) could not read the selected partition's boot sector. The diagnostic includes the BIOS drive number, actual MBR partition number (including logical partitions), and raw BIOS `AH` status byte. The read failure is confirmed; the underlying media, controller or firmware cause may remain unknown.
+- `QBD-BIOS-CHAINLOAD-SIGNATURE-0002`: the sector was read, but its final signature word was not `0xAA55`. The diagnostic includes the BIOS drive, actual MBR partition number, expected signature and observed signature.
+
+Both failures stop before transferring control to the selected partition. QEMU regression coverage checks the invalid-signature path and a deliberately truncated raw disk that makes the selected VBR read fail.
+
 ## Implemented UEFI memory-map diagnostics
 
 The loader queries the firmware memory map for informational discovery only. It allocates a temporary `EfiLoaderData` buffer, validates the returned descriptor size/version and sums `EfiConventionalMemory` pages. It frees the temporary buffer and does **not** call `ExitBootServices`, reserve memory, or change firmware state.

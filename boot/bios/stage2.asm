@@ -53,8 +53,15 @@ select_partition:
     xor ah, ah
     cmp al, [partition_count]
     jae invalid_partition
+    mov [selected_menu_index], al
     xor bx, bx
     mov bl, al
+    mov si, partition_numbers
+    add si, bx
+    mov al, [si]
+    mov [selected_partition_number], al
+    xor bx, bx
+    mov bl, [selected_menu_index]
     shl bx, 1
     shl bx, 1
     mov si, partition_lbas
@@ -69,9 +76,9 @@ select_partition:
     mov dl, [boot_drive]
     mov ah, 0x42
     int 0x13
-    jc chainload_error
+    jc chainload_read_error
     cmp word [0x7DFE], 0xAA55
-    jne chainload_error
+    jne chainload_signature_error
     mov si, chainload_message
     call puts
     mov dl, [boot_drive]
@@ -82,10 +89,51 @@ invalid_partition:
     call puts
     jmp wait_key
 
-chainload_error:
-    mov si, chainload_failed
+chainload_read_error:
+    mov [bios_error_status], ah
+    mov si, chainload_read_failed
+    call puts
+    mov si, chainload_read_code
+    call puts
+    call print_chainload_context
+    mov si, bios_ah_text
+    call puts
+    mov al, [bios_error_status]
+    call print_hex8
+    mov si, newline
     call puts
     jmp wait_key
+
+chainload_signature_error:
+    mov si, chainload_signature_failed
+    call puts
+    mov si, chainload_signature_code
+    call puts
+    call print_chainload_context
+    mov si, expected_vbr_signature
+    call puts
+    mov ax, 0xAA55
+    call print_hex16
+    mov si, observed_vbr_signature
+    call puts
+    mov ax, [0x7DFE]
+    call print_hex16
+    mov si, newline
+    call puts
+    jmp wait_key
+
+print_chainload_context:
+    mov si, chainload_drive_text
+    call puts
+    mov al, [boot_drive]
+    call print_hex8
+    mov si, chainload_partition_text
+    call puts
+    mov al, [selected_partition_number]
+    call print_hex8
+    mov si, newline
+    call puts
+    ret
 
 diagnostics:
     mov si, diagnostics_text
@@ -587,6 +635,9 @@ hex_nibble:
     ret
 
 boot_drive db 0
+selected_menu_index db 0
+selected_partition_number db 0
+bios_error_status db 0
 cpu_386_flag db 0
 partition_count db 0
 partition_lbas dd 0, 0, 0, 0
@@ -636,7 +687,15 @@ partition_count_text db 'MBR partitions available: 0x',0
 menu_entry_text db 'Menu entry 0x',0
 mbr_partition_text db ' = MBR partition 0x',0
 chainload_message db 13,10,'QBOOT: chainloading selected partition',13,10,0
-chainload_failed db 13,10,'QBOOT: partition boot sector read/validation failed',13,10,0
+chainload_read_failed db 13,10,'QBOOT: BIOS failed to read the selected partition boot sector.',13,10,0
+chainload_read_code db 'QBOOT_ERROR=QBD-BIOS-CHAINLOAD-READ-0001',13,10,0
+chainload_signature_failed db 13,10,'QBOOT: selected partition sector was read, but its boot signature is invalid.',13,10,0
+chainload_signature_code db 'QBOOT_ERROR=QBD-BIOS-CHAINLOAD-SIGNATURE-0002',13,10,0
+chainload_drive_text db 'Affected BIOS drive: 0x',0
+chainload_partition_text db 13,10,'Affected MBR partition: 0x',0
+bios_ah_text db 13,10,'BIOS AH status: 0x',0
+expected_vbr_signature db 13,10,'Expected VBR signature: 0x',0
+observed_vbr_signature db 13,10,'Observed VBR signature: 0x',0
 menu db 13,10,'BOOT MANAGER',13,10
      db '1-4: chainload listed primary/logical MBR partition',13,10
      db 'ESC: diagnostics',13,10

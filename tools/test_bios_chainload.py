@@ -2,6 +2,7 @@
 """Exercise BIOS EBR traversal, bounds checks and VBR chainloading in QEMU."""
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -33,6 +34,7 @@ def make_disk(
     link_mode: str = "valid",
     corrupt_vbr: bool = False,
     corrupt_second_ebr_signature: bool = False,
+    truncate_vbr_read: bool = False,
 ) -> bytearray:
     disk = bytearray(DISK_SECTORS * SECTOR)
     disk[:SECTOR] = stage1
@@ -84,8 +86,11 @@ def make_disk(
     partition_vbr = bytearray(vbr)
     if corrupt_vbr:
         partition_vbr[510:512] = b"\x00\x00"
-    disk[33 * SECTOR:34 * SECTOR] = partition_vbr
-    return disk
+    if not truncate_vbr_read:
+        disk[33 * SECTOR:34 * SECTOR] = partition_vbr
+    # Keep EBR #2 (LBA 32) readable, but put its advertised VBR (LBA 33)
+    # just beyond the end of the raw disk image.
+    return disk[:33 * SECTOR] if truncate_vbr_read else disk
 
 
 def start_qemu(qemu: str, image: Path, serial: Path, console: Path):
@@ -162,14 +167,15 @@ def main() -> int:
         raise SystemExit("ERROR: invalid test partition VBR")
 
     scenarios = (
-        ("valid-two-ebr", "valid", False, False),
-        ("ebr-cycle", "cycle", False, False),
-        ("ebr-out-of-bounds", "out_of_bounds", False, False),
-        ("bad-second-ebr-signature", "valid", False, True),
-        ("bad-selected-vbr", "valid", True, False),
+        ("valid-two-ebr", "valid", False, False, False),
+        ("ebr-cycle", "cycle", False, False, False),
+        ("ebr-out-of-bounds", "out_of_bounds", False, False, False),
+        ("bad-second-ebr-signature", "valid", False, True, False),
+        ("bad-selected-vbr", "valid", True, False, False),
+        ("selected-vbr-read-failure", "valid", False, False, True),
     )
 
-    for name, link_mode, corrupt_vbr, corrupt_ebr2 in scenarios:
+    for name, link_mode, corrupt_vbr, corrupt_ebr2, truncate_vbr_read in scenarios:
         image = build / f"qboot-chainload-{name}.img"
         serial = build / f"qboot-chainload-{name}.serial"
         console = build / f"qboot-chainload-{name}.qemu.log"
@@ -177,6 +183,7 @@ def main() -> int:
             stage1, stage2, vbr, link_mode=link_mode,
             corrupt_vbr=corrupt_vbr,
             corrupt_second_ebr_signature=corrupt_ebr2,
+            truncate_vbr_read=truncate_vbr_read,
         ))
         process, stream = start_qemu(qemu, image, serial, console)
         try:
@@ -205,13 +212,41 @@ def main() -> int:
                 send_key(process, "3")
                 output = wait_for(
                     process, serial,
-                    "QBOOT: partition boot sector read/validation failed", 3.0,
+                    "QBOOT_ERROR=QBD-BIOS-CHAINLOAD-SIGNATURE-0002", 3.0,
                 )
-                if "QBOOT: partition boot sector read/validation failed" not in output:
-                    raise RuntimeError(f"{name}: invalid VBR signature was not rejected")
+                required = (
+                    "QBOOT_ERROR=QBD-BIOS-CHAINLOAD-SIGNATURE-0002",
+                    "Affected BIOS drive: 0x80",
+                    "Affected MBR partition: 0x06",
+                    "Expected VBR signature: 0xAA55",
+                    "Observed VBR signature: 0x0000",
+                )
+                missing = [marker for marker in required if marker not in output]
+                if missing:
+                    raise RuntimeError(f"{name}: invalid VBR diagnostic incomplete: {missing}")
                 if "QBOOT CHAINLOAD PASS" in output:
                     raise RuntimeError(f"{name}: invalid VBR was unexpectedly executed")
-                print("PASS: BIOS chainloader rejected a selected VBR with an invalid 0x55AA signature")
+                print("PASS: BIOS chainloader reports invalid VBR signature with stable code and partition context")
+
+            elif name == "selected-vbr-read-failure":
+                output = wait_for(
+                    process, serial,
+                    "QBOOT_ERROR=QBD-BIOS-CHAINLOAD-READ-0001", 3.0,
+                )
+                required = (
+                    "QBOOT_ERROR=QBD-BIOS-CHAINLOAD-READ-0001",
+                    "Affected BIOS drive: 0x80",
+                    "Affected MBR partition: 0x06",
+                    "BIOS AH status: 0x",
+                )
+                missing = [marker for marker in required if marker not in output]
+                status_match = re.search(r"BIOS AH status: 0x([0-9A-F]{2})", output)
+                status = status_match.group(1) if status_match else "absent"
+                if missing or not status_match or int(status, 16) == 0:
+                    raise RuntimeError(
+                        f"{name}: BIOS read diagnostic incomplete; missing={missing}, status={status}"
+                    )
+                print("PASS: BIOS chainloader reports failed INT 13h read, raw AH status and partition context")
 
         except RuntimeError as exc:
             stream.flush()
