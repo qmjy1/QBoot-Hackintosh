@@ -617,7 +617,8 @@ int qboot_hfsplus_open(qboot_hfsplus_volume *v,
             signature = be16(header);
         } else if (alternate_result == QBOOT_HFS_E_IO) {
             return alternate_result;
-        } else if (primary_was_hfs || used_wrapper) {
+        } else if (alternate_result == QBOOT_HFS_E_INVALID ||
+                   primary_was_hfs || used_wrapper) {
             return QBOOT_HFS_E_INVALID;
         } else {
             return QBOOT_HFS_E_NOT_HFS;
