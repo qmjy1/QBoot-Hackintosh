@@ -8,7 +8,8 @@
 extern "C" {
 #endif
 
-#define QBOOT_HFSPLUS_MAX_EXTENTS 8
+#define QBOOT_HFSPLUS_INLINE_EXTENTS 8u
+#define QBOOT_HFSPLUS_MAX_EXTENTS 64u
 
 enum {
     QBOOT_HFS_OK = 0,
@@ -30,6 +31,7 @@ typedef struct {
 typedef struct {
     uint64_t logical_size;
     uint32_t total_blocks;
+    uint32_t extent_count;
     qboot_hfsplus_extent extents[QBOOT_HFSPLUS_MAX_EXTENTS];
 } qboot_hfsplus_fork;
 
@@ -49,12 +51,17 @@ typedef struct {
     uint32_t catalog_node_size;
     uint32_t catalog_total_nodes;
     uint32_t catalog_first_leaf;
+    uint32_t extents_node_size;
+    uint32_t extents_total_nodes;
+    uint32_t extents_first_leaf;
+    uint8_t extents_tree_available;
     uint8_t is_hfsx;
     uint8_t catalog_case_sensitive;
+    qboot_hfsplus_fork extents_fork;
     qboot_hfsplus_fork catalog_fork;
 } qboot_hfsplus_volume;
 
-/* Opens HFS+ or HFSX read-only. partition_offset/length are byte units. */
+/* Opens HFS+ or HFSX read-only. All offsets and lengths use bytes. */
 int qboot_hfsplus_open(
     qboot_hfsplus_volume *volume,
     qboot_hfsplus_read_fn read,
