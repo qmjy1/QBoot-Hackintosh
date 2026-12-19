@@ -52,7 +52,7 @@ def main() -> int:
         b"QBOOT STAGE1: loading stage2",
         b"QBOOT STAGE2",
         b"BOOT MANAGER",
-        b"No validated OS loader found yet.",
+        b"1-4: chainload listed MBR primary partition",
     )
     missing = [item.decode("ascii") for item in required if item not in output]
     if missing:
