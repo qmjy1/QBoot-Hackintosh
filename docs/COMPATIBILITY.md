@@ -28,7 +28,7 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 | Extents overflow | Bounded lookup for CatalogFile and boot.efi data-fork extents; ExtentsFile itself must be fully inline; 64 extents maximum per fork | Synthetic fixture only; broader genuine-volume coverage required |
 | Full Unicode normalization/collation | Not implemented | Unsupported |
 | HFS wrapper | Not implemented | Unsupported |
-| HFS journal replay | Not implemented | Unsupported |
+| HFS journal state | Detects journaled/clean-unmounted/inconsistent flags; rejects dirty journaled or inconsistent volumes; never replays or writes | Synthetic flag/policy tests; genuine journaled media untested |\n| HFS journal replay | Not implemented by design | Unsupported |
 | APFS | Not implemented | Out of Phase 2 scope |
 
 The HFS reader combines inline extents with matching extents-overflow B-tree records for the CatalogFile and selected boot.efi file, bounded to 64 extents per fork. The ExtentsFile fork itself must still be fully inline. Path comparison currently covers ASCII according to the catalog B-tree comparison type, not the complete HFS+ Unicode normalization and collation rules.

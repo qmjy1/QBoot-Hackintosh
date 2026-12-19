@@ -43,7 +43,8 @@
 - [x] Honor the catalog B-tree keyCompareType for ASCII case-folded HFS+ and binary HFSX path lookup.
 - [x] Add bounded extents-overflow B-tree traversal for the CatalogFile and discovered boot.efi data fork, with synthetic overflow and multi-extent read tests.
 - [ ] Complete HFS+ Unicode normalization/collation and case-folding behavior.
-- [ ] Add HFS wrapper handling and robust journal policy; remain read-only.
+- [x] Detect HFS+ journaled, cleanly-unmounted and inconsistent volume flags; refuse unsafe states without replaying or writing the journal.
+- [ ] Add HFS wrapper handling; keep journal replay out of scope unless a separately reviewed implementation is added.
 - [x] Validate GPT primary/backup header and entry-array CRCs, recover from a damaged primary header using the backup header, and detect EBR logical partitions in the portable parser.
 - [ ] Extend BIOS Stage 2 to list EBR logical partitions (separate from the UEFI/core parser).
 - [ ] Provide correct EFI device path and loaded-image context where required by Apple loaders.
@@ -52,7 +53,7 @@
 - [ ] Test supported Intel Mac models and generic PC UEFI separately.
 - [ ] Record per-release CPU architecture, firmware, loader image type, handoff result and boot milestone.
 
-**Current limitation:** HFS+ tests use generated fixtures, not genuine Apple volumes. Extents-overflow resolution is bounded to 64 extents per fork, and the ExtentsFile B-tree must itself be fully described inline. The UEFI app's LoadImage source is an in-memory buffer with a null device path; Apple boot.efi may need a volume device path, loaded-image device handle and platform state. No 10.4–10.9 release has been handed off or booted by QBoot.
+**Current limitation:** HFS+ tests use generated fixtures, not genuine Apple volumes. Extents-overflow resolution is bounded to 64 extents per fork, and the ExtentsFile B-tree must itself be fully described inline. Journaled volumes are accepted only when cleanly unmounted; dirty journaled or inconsistent volumes are refused. No journal replay or disk writes are performed. The UEFI app's LoadImage source is an in-memory buffer with a null device path; Apple boot.efi may need a volume device path, loaded-image device handle and platform state. No 10.4–10.9 release has been handed off or booted by QBoot.
 
 **Exit criteria:** each supported release must have a reproducible test record on stated hardware, including successful discovery, loader validation, EFI handoff and a defined OS boot milestone. A parser test or successful LoadImage call alone is insufficient.
 

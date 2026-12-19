@@ -38,12 +38,14 @@ The HFS+ reader is firmware-independent. Its storage contract is a read-only byt
 
 It currently:
 - Validates HFS+ version 4 and HFSX version 5 volume headers, allocation block size and volume bounds.
-- Reads the catalog B-tree header and follows linked leaf nodes.
+- Reads the catalog and extents-overflow B-tree headers and follows linked leaf nodes.
 - Locates the ASCII path /System/Library/CoreServices/boot.efi and honors the catalog B-tree key comparison type for ASCII case-folded or binary matching.
-- Reads the file data fork through the first eight inline extents.
-- Returns an explicit unsupported result if the file requires extents-overflow records.
+- Resolves matching extents-overflow records for the CatalogFile and selected boot.efi data fork, bounded to 64 extents per fork.
+- Reads file data across inline and overflow extents through the read-only byte-range callback.
 
-Not yet implemented: full Unicode normalization/collation, extents-overflow B-tree traversal, HFS wrapper support, HFS journal replay, APFS, and a live BIOS HFS+ block-device adapter. Catalog scratch storage is static, so this parser is single-threaded and non-reentrant.
+Journal safety: the volume header's journaled, cleanly-unmounted and inconsistent flags are recorded. A journaled volume is scanned only when marked cleanly unmounted; dirty journaled or inconsistent volumes return an unsupported result. QBoot never replays the journal or writes to the volume.
+
+Not yet implemented: complete Unicode normalization/collation, HFS wrapper support, journal replay, APFS, and a live BIOS HFS+ block-device adapter. The ExtentsFile fork itself must currently be fully represented by inline extents. Catalog scratch storage is static, so this parser is single-threaded and non-reentrant.
 
 ## CPU compatibility
 
