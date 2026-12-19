@@ -52,6 +52,14 @@ static int mul_u64(uint64_t a, uint64_t b, uint64_t *out) {
 static int valid_block_size(uint32_t size) {
     return size >= 512u && size <= 4096u && (size & (size - 1u)) == 0;
 }
+static unsigned block_shift(uint32_t size) {
+    unsigned shift = 0;
+    while (size > 1u) {
+        size >>= 1;
+        ++shift;
+    }
+    return shift;
+}
 static uint32_t crc32_update(uint32_t crc, const uint8_t *data, size_t length) {
     size_t i;
     for (i = 0; i < length; ++i) {
@@ -95,12 +103,16 @@ static int scan_gpt_at(const qboot_partition_disk *disk,
     uint64_t total_blocks, current_lba, backup_lba, first_usable, last_usable;
     uint64_t entry_lba, table_bytes, table_offset, table_end;
     uint64_t usable_start_byte, usable_end_byte, header_offset;
+    unsigned shift;
     int result;
 
     memset(table, 0, sizeof(*table));
-    if (!valid_block_size(block_size) || disk->byte_size % block_size)
+    if (!valid_block_size(block_size))
         return QBOOT_PART_E_INVALID;
-    total_blocks = disk->byte_size / block_size;
+    shift = block_shift(block_size);
+    if ((disk->byte_size & ((uint64_t)block_size - 1u)) != 0)
+        return QBOOT_PART_E_INVALID;
+    total_blocks = disk->byte_size >> shift;
     if (total_blocks < 3u || header_lba >= total_blocks ||
         !mul_u64(header_lba, block_size, &header_offset))
         return QBOOT_PART_E_INVALID;
@@ -210,10 +222,14 @@ static int scan_gpt(const qboot_partition_disk *disk,
                     qboot_partition_table *table) {
     uint32_t block_size = disk->logical_block_size ? disk->logical_block_size : 512u;
     uint64_t total_blocks;
+    unsigned shift;
     int primary, backup;
-    if (!valid_block_size(block_size) || disk->byte_size % block_size)
+    if (!valid_block_size(block_size))
         return QBOOT_PART_E_INVALID;
-    total_blocks = disk->byte_size / block_size;
+    shift = block_shift(block_size);
+    if ((disk->byte_size & ((uint64_t)block_size - 1u)) != 0)
+        return QBOOT_PART_E_INVALID;
+    total_blocks = disk->byte_size >> shift;
     if (total_blocks < 3u)
         return QBOOT_PART_E_INVALID;
 
@@ -316,13 +332,16 @@ static int scan_mbr(const qboot_partition_disk *disk,
     uint8_t sector[512];
     uint32_t block_size = disk->logical_block_size ? disk->logical_block_size : 512u;
     uint64_t disk_blocks, ext_base = 0, ext_last = 0;
+    unsigned shift;
     int has_extended = 0;
     unsigned i;
 
-    if (!valid_block_size(block_size) || disk->byte_size % block_size ||
-        disk->byte_size < sizeof(sector))
+    if (!valid_block_size(block_size) || disk->byte_size < sizeof(sector))
         return QBOOT_PART_E_INVALID;
-    disk_blocks = disk->byte_size / block_size;
+    shift = block_shift(block_size);
+    if ((disk->byte_size & ((uint64_t)block_size - 1u)) != 0)
+        return QBOOT_PART_E_INVALID;
+    disk_blocks = disk->byte_size >> shift;
     if (disk->read(disk->context, 0, sector, sizeof(sector)) != 0)
         return QBOOT_PART_E_IO;
     if (le16(sector + 510) != 0xAA55)
@@ -379,13 +398,17 @@ int qboot_partition_scan(const qboot_partition_disk *disk,
                          qboot_partition_table *table) {
     uint8_t mbr[512];
     uint32_t block_size;
-    unsigned i;
+    unsigned shift, i;
     int protective = 0;
     if (!disk || !disk->read || !table || disk->byte_size < sizeof(mbr))
         return QBOOT_PART_E_INVALID;
     block_size = disk->logical_block_size ? disk->logical_block_size : 512u;
-    if (!valid_block_size(block_size) || disk->byte_size % block_size)
+    if (!valid_block_size(block_size))
         return QBOOT_PART_E_INVALID;
+    shift = block_shift(block_size);
+    if ((disk->byte_size & ((uint64_t)block_size - 1u)) != 0)
+        return QBOOT_PART_E_INVALID;
+    (void)shift;
     memset(table, 0, sizeof(*table));
     if (disk->read(disk->context, 0, mbr, sizeof(mbr)) != 0)
         return QBOOT_PART_E_IO;
