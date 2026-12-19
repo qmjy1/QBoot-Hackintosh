@@ -40,9 +40,9 @@ The ExtentsFile B-tree itself must currently be fully described by its inline ex
 
 ## UEFI launch integration
 
-The UEFI application now enumerates Block I/O, parses partitions, scans Apple_HFS candidates and presents a menu for volumes containing boot.efi. When selected, it copies the data fork to an EFI pool and invokes LoadImage and StartImage.
+The UEFI application enumerates Block I/O, parses partitions, scans Apple_HFS candidates and presents a menu for volumes containing boot.efi. On selection, it reads the data fork, validates PE/COFF architecture/subsystem/section boundaries, constructs a GPT/MBR volume Device Path and invokes LoadImage with both the in-memory buffer and source path. It validates the returned Loaded Image context before StartImage.
 
-The current call supplies the image from memory and passes a null device path. Apple loaders may need an actual volume device path, a matching loaded-image device handle, firmware variables or additional Apple-specific context. No Apple boot.efi version has been tested with this launch path. A generic x86_64 UEFI test application has been executed under OVMF/QEMU, but that does not validate an Apple loader or Apple firmware.
+Under OVMF/QEMU, the production Device Path builder is checked for GPT and MBR Hard Drive node contents, the unsupported MBR logical-partition case is rejected, LocateDevicePath resolves a test volume path, and a separate child EFI application is loaded and started. This is generic UEFI mechanism validation only. No genuine Apple boot.efi or Intel Mac firmware has been tested; Apple-specific firmware state may still be required.
 
 ## Release acceptance checklist
 

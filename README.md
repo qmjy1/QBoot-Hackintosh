@@ -18,13 +18,14 @@ QBoot is a boot manager, not an operating system, desktop, PE environment or dis
 ### UEFI IA32 and x86_64
 - Separate freestanding PE/COFF EFI applications are built and checked for the expected PE machine type and EFI_APPLICATION subsystem.
 - The application is designed to enumerate UEFI Block I/O handles, validate a primary GPT or MBR partition table, identify Apple_HFS partitions, and search HFS+/HFSX volumes for /System/Library/CoreServices/boot.efi.
-- A keyboard menu can pass a selected image buffer to UEFI LoadImage and StartImage.
-- The production image is currently supplied from memory with a null device path. Apple boot loaders may depend on a volume device path, loaded-image device handle, firmware variables or Apple-specific environment. The launch path is not yet validated on real Intel Mac firmware or against any OS X release.
+- Before handoff, the selected image is checked as PE/COFF: firmware-matching IA32/x86_64 machine, EFI Application subsystem, bounded headers/sections, and an entry point inside an executable section.
+- The production path supplies both the in-memory image buffer and a source volume Device Path to UEFI LoadImage, then verifies the resulting Loaded Image parent/device/file-path context before StartImage.
+- OVMF tests execute the production GPT/MBR Device Path builder and a separate child EFI image. This verifies the generic UEFI handoff mechanism only; Apple boot loaders may require additional platform state, and no OS X release or real Intel Mac is certified.
 
 ### Partition and HFS+ core
 - The read-only partition parser validates primary or backup GPT headers and partition-array CRCs, detects overlapping partitions, and recognizes Apple_HFS GPT GUIDs and legacy MBR type 0xAF. The UEFI/core parser supports bounded EBR logical-partition traversal and 512-byte through 4-KiB logical blocks.
 - The HFS+ reader validates HFS+ v4 / HFSX v5 volume headers, reads catalog and extents-overflow B-tree leaf chains, and finds the ASCII CoreServices/boot.efi path. It honors the catalog B-tree key comparison type for ASCII case-folding or binary comparison.
-- The test suite includes synthetic HFS+/HFSX volumes, an extents-overflow record resolving a boot.efi data fork across two extents, primary/backup GPT validation, EBR logical partitions and MBR/GPT Apple_HFS discovery.
+- The test suite includes synthetic HFS+/HFSX volumes, an extents-overflow record resolving a boot.efi data fork across two extents, primary/backup GPT validation, EBR logical partitions, MBR/GPT Apple_HFS discovery, and malformed PE/COFF rejection.
 - Extents-overflow traversal is bounded to 64 extents per fork; the ExtentsFile B-tree itself must currently be fully described by its inline extents. Journaled volumes are only inspected when marked cleanly unmounted; inconsistent or dirty journaled volumes are refused. QBoot does not replay journals or write to the volume. Full HFS+ Unicode normalization/collation and HFS wrapper handling remain incomplete. The portable partition and HFS+ modules are connected to UEFI Block I/O; the BIOS Stage 2 still lists only primary MBR partitions.
 
 ## Build and test

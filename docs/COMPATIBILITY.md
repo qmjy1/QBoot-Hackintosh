@@ -11,7 +11,7 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 | 386/486 | Guarded Stage 2 and EDD path | FLAGS/CPUID guard code; QEMU uses a modern emulated CPU | Physical hardware unverified |
 | x86_64 PC, BIOS | Legacy boot-manager target | MBR primary partitions can be chainloaded in QEMU | Emulator only |
 | UEFI IA32 | 32-bit EFI app | PE/COFF build and machine/subsystem validation in CI | Build only; firmware runtime unverified |
-| UEFI x86_64 | 64-bit EFI app | PE/COFF build; test-only EFI app executed under OVMF/QEMU and Block I/O handle enumeration observed | Limited OVMF runtime; production menu and Apple handoff unverified |
+| UEFI x86_64 | 64-bit EFI app | Production Device Path builder checked for GPT/MBR nodes under OVMF; LocateDevicePath, memory-buffer LoadImage, Loaded Image context and child StartImage exercised | Generic OVMF handoff tested; Apple loader and real firmware unverified |
 | Intel Mac EFI | Apple firmware adapter | EFI boot path researched; no actual Mac model tested | Unverified |
 | Apple Silicon | Separate architecture/security study | Not part of x86 boot core | Out of scope |
 | PowerPC Mac | Historical architecture | Not part of initial project | Out of scope |
@@ -25,7 +25,7 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 | GPT primary/backup | Portable parser validates header and full entry-array CRCs and can recover from a damaged primary header using a valid backup table | Synthetic host tests; firmware runtime unverified |
 | HFS+ | Synthetic H+ tests cover catalog traversal, ASCII case-folded lookup, an extents-overflow B-tree record and a file read crossing inline/overflow extents | Synthetic tests only; genuine Apple volumes untested |
 | HFSX | Synthetic HX v5 test covers binary case-sensitive catalog comparison | Synthetic tests only |
-| Extents overflow | Bounded lookup for CatalogFile and boot.efi data-fork extents; ExtentsFile itself must be fully inline; 64 extents maximum per fork | Synthetic fixture only; broader genuine-volume coverage required |
+| Extents overflow | Bounded lookup for CatalogFile and boot.efi data-fork extents; ExtentsFile itself must be fully inline; 64 extents maximum per fork | Synthetic fixture only; broader genuine-volume coverage required |\n| PE/COFF loader validation | Checks firmware architecture, PE32/PE32+, EFI Application subsystem, header/section bounds and executable entry-point location | Synthetic host tests; real Apple boot.efi files not yet validated |
 | Full Unicode normalization/collation | Not implemented | Unsupported |
 | HFS wrapper | Not implemented | Unsupported |
 | HFS journal state | Detects journaled/clean-unmounted/inconsistent flags; rejects dirty journaled or inconsistent volumes; never replays or writes | Synthetic flag/policy tests; genuine journaled media untested |\n| HFS journal replay | Not implemented by design | Unsupported |
@@ -46,7 +46,7 @@ The BIOS Stage 2 occupies LBA 1-8. This layout is for legacy MBR disks only; LBA
 | OS X 10.8 Mountain Lion | Release-specific EFI handoff and boot cache | Not tested |
 | OS X 10.9 Mavericks | Installed, installer and Recovery paths | Not tested |
 
-No OS X release in this matrix is currently claimed to boot. The UEFI LoadImage/StartImage path has not been run on real Intel Mac firmware. The x86_64 application entry and Block I/O path are exercised separately under OVMF/QEMU. Its current source buffer is passed with a null device path, which may be insufficient for Apple boot.efi.
+No OS X release in this matrix is currently claimed to boot. The generic UEFI LoadImage/StartImage path and GPT/MBR Device Path construction are exercised under OVMF/QEMU using a test child image. No genuine Apple boot.efi has yet been validated or run on real Intel Mac firmware.
 
 ## Hardware profile coverage
 

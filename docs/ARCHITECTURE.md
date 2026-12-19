@@ -22,8 +22,9 @@ QBoot-Hackintosh is a boot manager. It discovers boot choices, presents selectio
 - The application enumerates Block I/O handles. The adapter reads logical blocks through an aligned bounded scratch buffer.
 - The portable partition parser validates primary or backup GPT headers and the complete partition-entry-array CRC, rejects overlapping GPT/MBR ranges, or enumerates primary MBR and bounded EBR logical entries. It recognizes Apple_HFS GPT GUIDs and legacy MBR type 0xAF. Block sizes from 512 bytes through 4 KiB are handled using power-of-two shifts and bounded byte offsets.
 - Apple_HFS partition candidates are passed to the read-only HFS+ reader. The menu lists volumes where the expected CoreServices/boot.efi path is found.
-- Selecting a candidate reads the file data fork into an EFI pool and calls LoadImage followed by StartImage. If the image returns, QBoot reports the status and unloads the child image.
-- Current LoadImage uses a memory buffer and a null device path. Some Apple loaders may require a real volume device path, loaded-image device handle, Apple-specific variables or other firmware state. This is a prototype call path, not a verified Apple boot path.
+- Selecting a candidate reads the data fork into an EFI pool and validates the PE/COFF image before handoff. The validator checks the matching firmware machine (IA32 or x86_64), PE32/PE32+ optional-header type, EFI Application subsystem, image/header bounds, section alignment/ranges/overlap and that the entry point is backed by an executable section.
+- QBoot constructs a source volume Device Path (GPT or MBR Hard Drive node plus FilePath node), passes it with the in-memory image buffer to LoadImage, and checks the returned Loaded Image parent/device/file-path context and Loaded Image Device Path protocol before StartImage.
+- OVMF/QEMU executes the production Device Path builder for synthetic GPT and MBR values, checks explicit rejection of unsupported MBR logical-partition numbering, resolves a test path through LocateDevicePath, and loads/starts a separate child EFI app. This validates generic UEFI behavior, not Apple boot.efi compatibility; Apple firmware variables and Apple-specific loader expectations remain unverified.
 - QBoot retains Boot Services for the child EFI application handoff. It does not directly enter a macOS kernel or implement an ExitBootServices kernel handoff.
 
 ## Portable core
@@ -57,7 +58,7 @@ A CPU that can run QBoot may still be unable to run a selected macOS kernel. The
 
 The native Intel Mac path uses EFI to locate and launch Apple's boot.efi, commonly at /System/Library/CoreServices/boot.efi. Historical Apple BIOS/CSM compatibility is a different route; generic PC BIOS cannot directly execute an EFI image. QBoot must not conflate BIOS MBR chainloading with EFI boot.efi handoff.
 
-Finding an HFS+ volume, finding boot.efi, validating its PE/COFF image, firmware LoadImage, successful StartImage handoff and a usable OS boot are separate milestones.
+Finding an HFS+ volume, finding boot.efi, validating its PE/COFF image, firmware LoadImage, successful StartImage handoff and a usable OS boot are separate milestones. Passing QBoot's PE structural checks does not prove that a particular Apple boot.efi release is compatible with the selected firmware.
 
 ## Compatibility terminology
 

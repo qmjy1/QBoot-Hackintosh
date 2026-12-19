@@ -22,7 +22,8 @@
 - [ ] Extend BIOS Stage 2 menu and chainloader to enumerate EBR logical partitions; current EBR support is in the portable UEFI/core parser only.
 - [ ] Perform broader physical BIOS validation.
 - [ ] Validate UEFI boot menu and Block I/O behavior on actual IA32 and x86_64 firmware.
-- [ ] Provide and validate the appropriate device path and loaded-image context for child EFI applications.
+- [x] Construct standard GPT/MBR Hard Drive and FilePath Device Paths; validate Loaded Image parent/device/file-path context under OVMF.
+- [ ] Validate this handoff on actual IA32/x86_64 firmware and Intel Mac firmware.
 - [ ] Test CPU fallback behavior on physical pre-386, 386, 486 and modern systems.
 - [ ] Perform memory-map, error-path, malformed-media and security testing on supported firmware.
 
@@ -40,6 +41,7 @@
 - [x] Validate Apple_HFS GPT GUID and legacy MBR 0xAF recognition.
 - [x] Connect UEFI Block I/O, partition parsing and HFS+ boot-file discovery.
 - [x] Add a UEFI LoadImage/StartImage launch path for a selected boot.efi buffer.
+- [x] Validate boot.efi PE/COFF machine, PE32/PE32+ magic, EFI Application subsystem, section ranges and executable entry-point bounds before LoadImage.
 - [x] Honor the catalog B-tree keyCompareType for ASCII case-folded HFS+ and binary HFSX path lookup.
 - [x] Add bounded extents-overflow B-tree traversal for the CatalogFile and discovered boot.efi data fork, with synthetic overflow and multi-extent read tests.
 - [ ] Complete HFS+ Unicode normalization/collation and case-folding behavior.
@@ -47,13 +49,13 @@
 - [ ] Add HFS wrapper handling; keep journal replay out of scope unless a separately reviewed implementation is added.
 - [x] Validate GPT primary/backup header and entry-array CRCs, recover from a damaged primary header using the backup header, and detect EBR logical partitions in the portable parser.
 - [ ] Extend BIOS Stage 2 to list EBR logical partitions (separate from the UEFI/core parser).
-- [ ] Provide correct EFI device path and loaded-image context where required by Apple loaders.
+- [x] Provide a standard volume Device Path and verify the resulting Loaded Image context under OVMF; Apple-specific compatibility remains unverified.
 - [ ] Test OS X 10.4 Tiger, 10.5 Leopard, 10.6 Snow Leopard, 10.7 Lion, 10.8 Mountain Lion and 10.9 Mavericks separately.
 - [ ] Test installer and Recovery media as separate boot entries.
 - [ ] Test supported Intel Mac models and generic PC UEFI separately.
 - [ ] Record per-release CPU architecture, firmware, loader image type, handoff result and boot milestone.
 
-**Current limitation:** HFS+ tests use generated fixtures, not genuine Apple volumes. Extents-overflow resolution is bounded to 64 extents per fork, and the ExtentsFile B-tree must itself be fully described inline. Journaled volumes are accepted only when cleanly unmounted; dirty journaled or inconsistent volumes are refused. No journal replay or disk writes are performed. The UEFI app's LoadImage source is an in-memory buffer with a null device path; Apple boot.efi may need a volume device path, loaded-image device handle and platform state. No 10.4–10.9 release has been handed off or booted by QBoot.
+**Current limitation:** HFS+ tests use generated fixtures, not genuine Apple volumes. Extents-overflow resolution is bounded to 64 extents per fork, and the ExtentsFile B-tree must itself be fully described inline. Journaled volumes are accepted only when cleanly unmounted; dirty journaled or inconsistent volumes are refused. No journal replay or disk writes are performed. Generic GPT/MBR Device Path construction and Loaded Image context are verified under OVMF, but Apple-specific firmware behavior, Apple variables and real boot.efi handoff remain untested. No 10.4–10.9 release has been handed off or booted by QBoot.
 
 **Exit criteria:** each supported release must have a reproducible test record on stated hardware, including successful discovery, loader validation, EFI handoff and a defined OS boot milestone. A parser test or successful LoadImage call alone is insufficient.
 
