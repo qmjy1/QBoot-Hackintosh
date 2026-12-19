@@ -53,6 +53,8 @@ static int parse_fork(
         described += count;
     }
 
+    if (described > fork->total_blocks)
+        return QBOOT_HFS_E_INVALID;
     if (described < fork->total_blocks)
         return QBOOT_HFS_E_UNSUPPORTED; /* Extents-overflow B-tree not implemented. */
     if (fork->logical_size && described == 0)
@@ -71,7 +73,8 @@ static int read_fork(
     uint64_t extent_base = 0;
     unsigned i;
 
-    if (!v || !fork || (!buffer && length))
+    if (!v || !v->read || !v->allocation_block_size || !fork ||
+        (!buffer && length))
         return QBOOT_HFS_E_INVALID;
     if (!add_u64(offset, (uint64_t)length, &end) || end > fork->logical_size)
         return QBOOT_HFS_E_INVALID;
@@ -98,13 +101,16 @@ static int read_fork(
         local = offset > extent_base ? offset - extent_base : 0;
         physical = (uint64_t)fork->extents[i].start_block *
                    v->allocation_block_size;
-        if (!add_u64(physical, local, &physical) ||
-            !add_u64(v->partition_offset, physical, &physical))
+        if (!add_u64(physical, local, &physical))
             return QBOOT_HFS_E_INVALID;
 
         chunk = (size_t)(extent_bytes - local);
         if (chunk > length)
             chunk = length;
+        if (!add_u64(physical, (uint64_t)chunk, &extent_end) ||
+            extent_end > v->volume_length ||
+            !add_u64(v->partition_offset, physical, &physical))
+            return QBOOT_HFS_E_INVALID;
         if (v->read(v->context, physical, out, chunk) != 0)
             return QBOOT_HFS_E_IO;
 
@@ -126,6 +132,7 @@ int qboot_hfsplus_open(
     uint8_t header[512];
     uint64_t header_offset;
     uint64_t volume_length;
+    uint64_t volume_end;
     uint16_t signature;
     uint32_t block_size;
     uint32_t total_blocks;
@@ -142,13 +149,17 @@ int qboot_hfsplus_open(
     signature = be16(header);
     if (signature != 0x482B && signature != 0x4858)
         return QBOOT_HFS_E_NOT_HFS;
+    if ((signature == 0x482B && be16(header + 2) != 4) ||
+        (signature == 0x4858 && be16(header + 2) != 5))
+        return QBOOT_HFS_E_INVALID;
 
     block_size = be32(header + 40);
     total_blocks = be32(header + 44);
     if (block_size < 512 || block_size > 1024u * 1024u ||
         (block_size & (block_size - 1u)) != 0 || !total_blocks ||
         !mul_u64(block_size, total_blocks, &volume_length) ||
-        volume_length > partition_length)
+        volume_length > partition_length ||
+        !add_u64(partition_offset, volume_length, &volume_end))
         return QBOOT_HFS_E_INVALID;
 
     v->read = read;
@@ -178,7 +189,7 @@ int qboot_hfsplus_open(
             return QBOOT_HFS_E_INVALID;
 
         node_size = be16(node_prefix + 32);
-        total_nodes = be32(node_prefix + 40);
+        total_nodes = be32(node_prefix + 36);
         first_leaf = be32(node_prefix + 24);
         if (node_size < 512 || node_size > 32768 ||
             (node_size & (node_size - 1u)) != 0 ||

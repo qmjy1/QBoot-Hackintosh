@@ -99,7 +99,7 @@ static void make_test_image(void) {
     put32(header_node + 24, 1);   /* First leaf */
     put32(header_node + 28, 1);   /* Last leaf */
     put16(header_node + 32, 512); /* Node size */
-    put32(header_node + 40, 2);   /* Total nodes */
+    put32(header_node + 36, 2);   /* Total nodes: packed header record offset 22 + 14 */
 
     leaf[8] = 0xFF;               /* Leaf node */
     put16(leaf + 10, 4);
@@ -135,6 +135,16 @@ int main(void) {
 
     image[1024] = 0;
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_NOT_HFS);
+
+    make_test_image();
+    put16(image + 1024, 0x4858); /* HFSX */
+    put16(image + 1024 + 2, 5);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    assert(volume.is_hfsx == 1);
+
+    make_test_image();
+    put16(image + 1024 + 2, 5); /* H+ must carry version 4. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     put32(image + 1024 + 44, 128);
