@@ -16,10 +16,10 @@ QBoot is a boot manager, not an operating system, desktop, PE environment or dis
 - The BIOS path is deliberately MBR-only: Stage 2 occupies LBA 1-8, which overlaps a GPT primary header/table area. Use UEFI for GPT disks. Extended/logical MBR partitions are not supported.
 
 ### UEFI IA32 and x86_64
-- Separate freestanding PE/COFF EFI applications are built and checked for the expected PE machine type and EFI_APPLICATION subsystem. A dedicated test-only x86_64 EFI image is executed by QEMU under OVMF to validate the UEFI entry point and Block I/O discovery.
-- The application enumerates UEFI Block I/O handles, validates a primary GPT or MBR partition table, identifies Apple_HFS partitions, and searches HFS+/HFSX volumes for /System/Library/CoreServices/boot.efi.
+- Separate freestanding PE/COFF EFI applications are built and checked for the expected PE machine type and EFI_APPLICATION subsystem.
+- The application is designed to enumerate UEFI Block I/O handles, validate a primary GPT or MBR partition table, identify Apple_HFS partitions, and search HFS+/HFSX volumes for /System/Library/CoreServices/boot.efi.
 - A keyboard menu can pass a selected image buffer to UEFI LoadImage and StartImage.
-- The production image is currently supplied from memory with a null device path. Apple boot loaders may depend on a volume device path, loaded-image device handle, firmware variables or Apple-specific environment. OVMF test coverage validates QBoot itself, not Apple boot.efi. The launch path is not yet validated on real Intel Mac firmware or against any OS X release.
+- The production image is currently supplied from memory with a null device path. Apple boot loaders may depend on a volume device path, loaded-image device handle, firmware variables or Apple-specific environment. The launch path is not yet validated on real Intel Mac firmware or against any OS X release.
 
 ### Partition and HFS+ core
 - The read-only partition parser validates GPT header and partition-array CRCs, recognizes Apple_HFS GPT GUIDs and legacy MBR type 0xAF.
@@ -53,9 +53,9 @@ Do not write these prototypes to a real disk or overwrite an existing boot secto
 1. **Phase 1 — Foundation:** reliable BIOS/UEFI entry, CPU and memory discovery, boot selection and tested handoff.
 2. **Phase 2 — Classic Intel OS X:** validate Intel Mac OS X 10.4–10.9 discovery and release-specific EFI handoff.
 3. **Phase 3 — Later macOS:** later Intel macOS, APFS, ACPI, SMBIOS, NVRAM and extension-loading integration.
-4. **Phase 4 — Independent product:** refined graphical UI, independent configuration, a versioned per-system/per-motherboard hardware profile database, automatic profile matching, diagnostics, security review and release engineering.
+4. **Phase 4 — Independent product:** refined graphical UI, independent configuration, a versioned per-system/per-motherboard hardware profile database, centralized component catalog with deterministic conflict-free selection, diagnostics, security review and release engineering.
 
-The current implementation advances Phase 1 and Phase 2 but **does not complete either phase**. See docs/ROADMAP.md, docs/PHASE2-BOOT-MATRIX.md and docs/HARDWARE-PROFILES.md for remaining acceptance requirements and the hardware-profile database design.
+The current implementation advances Phase 1 and Phase 2 but **does not complete either phase**. See docs/ROADMAP.md, docs/PHASE2-BOOT-MATRIX.md, docs/HARDWARE-PROFILES.md and docs/COMPONENT-CATALOG.md for remaining acceptance requirements and the hardware/component database design.
 
 ## Compatibility principles
 
@@ -63,6 +63,7 @@ The current implementation advances Phase 1 and Phase 2 but **does not complete 
 - CPUID, protected mode, long mode and later instruction features must never be assumed before detection.
 - Graphics are optional; text mode remains the fallback.
 - Compatibility claims require reproducible evidence for a specific CPU, firmware, Mac model or motherboard revision, and OS release. QBoot will maintain a versioned hardware-profile record for each contributed board/model and materially different revision.
+- Each boot target resolves one effective machine profile. Components are centrally cataloged and shared by reference; conflicting drivers, patches or device owners are rejected before loading rather than competing.
 - No existing bootloader, partition or firmware variable is overwritten without explicit consent.
 - Apple Silicon and PowerPC are outside this x86 implementation.
 

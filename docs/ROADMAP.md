@@ -18,14 +18,13 @@
 - [x] Add BIOS QEMU and portable host regression tests.
 - [x] Connect UEFI Block I/O to partition and HFS+ discovery.
 - [x] Add a UEFI keyboard menu and LoadImage/StartImage call path.
-- [x] Execute a dedicated UEFI test application under OVMF/QEMU and validate Block I/O enumeration.
 - [ ] Add extended/logical MBR partition support and broader physical BIOS validation.
 - [ ] Validate UEFI boot menu and Block I/O behavior on actual IA32 and x86_64 firmware.
 - [ ] Provide and validate the appropriate device path and loaded-image context for child EFI applications.
 - [ ] Test CPU fallback behavior on physical pre-386, 386, 486 and modern systems.
 - [ ] Perform memory-map, error-path, malformed-media and security testing on supported firmware.
 
-**Current evidence:** GitHub Actions verifies the 512-byte MBR-compatible BIOS sector, Stage 1→Stage 2 boot, primary MBR VBR chainload, firmware memory reporting, host HFS+/GPT tests, IA32/x86_64 EFI builds, and x86_64 UEFI runtime execution plus Block I/O discovery under OVMF/QEMU. It does not prove physical Intel Mac firmware compatibility or Apple boot.efi handoff.
+**Current evidence:** CI covers BIOS/QEMU and host regression paths plus EFI application builds. UEFI runtime/Block I/O behavior under OVMF remains under validation and must not be treated as a successful Apple loader handoff. No physical Intel Mac firmware compatibility or macOS boot is certified.
 
 **Exit criteria:** documented physical or firmware-emulator boot to the menu on each claimed BIOS/UEFI target, safe failure paths, and a reviewed handoff contract with reproducible test evidence.
 
@@ -49,14 +48,14 @@
 - [ ] Test supported Intel Mac models and generic PC UEFI separately.
 - [ ] Record per-release CPU architecture, firmware, loader image type, handoff result and boot milestone.
 
-**Current limitation:** HFS+ tests use generated fixtures, not genuine Apple volumes. The UEFI app has not been run on physical firmware. Its LoadImage source is an in-memory buffer with a null device path; Apple boot.efi may need additional device-path and platform state. No 10.4–10.9 release has been handed off or booted by QBoot.
+**Current limitation:** HFS+ tests use generated fixtures, not genuine Apple volumes. The UEFI app's LoadImage source is an in-memory buffer with a null device path; Apple boot.efi may need additional device-path and platform state. No 10.4–10.9 release has been handed off or booted by QBoot.
 
 **Exit criteria:** each supported release must have a reproducible test record on stated Intel Mac/PC hardware, including successful discovery, loader validation, EFI handoff and a defined OS boot milestone. A parser test or successful LoadImage call alone is insufficient.
 
 ## Phase 3 — Later Intel macOS
 
 - [ ] Research and validate later Intel macOS requirements.
-- [ ] Investigate APFS container and volume discovery.
+- [ ] Investigate and implement APFS container and volume discovery.
 - [ ] Define ACPI, SMBIOS and NVRAM integration boundaries.
 - [ ] Investigate extension-loading integration and security implications.
 - [ ] Test Intel PC and Intel Mac targets separately.
@@ -67,10 +66,14 @@
 - [ ] Define a versioned hardware-profile schema and searchable profile index.
 - [ ] Maintain a profile record for every contributed motherboard/system model and each materially different board revision.
 - [ ] Record DMI/SMBIOS system and baseboard identity, BIOS/UEFI version, CPU identity, PCI subsystem IDs and relevant ACPI identifiers per profile.
-- [ ] Bundle QBoot-owned, legally redistributable profile configuration and matching fragments; use manifests and hashes for third-party components that cannot be redistributed.
-- [ ] Implement deterministic exact-match ranking, ambiguity handling and a conservative generic fallback.
-- [ ] Display the matched profile, identifiers and confidence/reasoning to the user; never silently apply an ambiguous or unverified profile.
-- [ ] Add automated tests for exact matches, board revisions, conflicting identifiers and generic fallback.
+- [ ] Define a centralized component catalog with stable IDs, versions, hashes, dependencies, conflicts, source and license metadata.
+- [ ] Bundle QBoot-owned and legally redistributable components once; let multiple profiles reference the same catalog entry.
+- [ ] Implement deterministic profile selection with exactly one effective motherboard profile per boot target.
+- [ ] Implement dependency resolution, exclusive-device ownership and ACPI/device-property collision detection.
+- [ ] Reject conflicting component sets before loading; never silently choose one based on file order.
+- [ ] Provide manifests and official acquisition instructions for components that cannot legally be redistributed.
+- [ ] Display the matched profile, selected component versions and match/conflict reasons.
+- [ ] Add automated tests for exact matches, board revisions, ambiguous matches, dependency failures, duplicate providers, device ownership collisions and generic fallback.
 - [ ] Maintain per-profile hardware, firmware, macOS-version and test-evidence records.
 - [ ] Finalize independent configuration format.
 - [ ] Deliver a refined graphical UI and text fallback.
@@ -78,7 +81,7 @@
 - [ ] Add configuration validation and backup/restore.
 - [ ] Complete security review, documentation and release engineering.
 
-See [Hardware Profile Database](HARDWARE-PROFILES.md) for the profile schema requirements, matching policy, repository layout and licensing rules.
+See [Hardware Profile Database](HARDWARE-PROFILES.md) and [Boot Component Catalog](COMPONENT-CATALOG.md) for the profile and component-resolution design.
 
 ## Out of scope
 

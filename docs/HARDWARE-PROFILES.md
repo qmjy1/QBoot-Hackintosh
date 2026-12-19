@@ -38,11 +38,20 @@ A profile can provide or reference:
 - ACPI table additions, patches and quirks, each with explicit match conditions.
 - Device properties keyed by PCI/ACPI path.
 - Boot arguments and kernel/firmware quirks.
+- Component catalog IDs and compatible version ranges.
 - Kext or driver manifests, compatibility ranges, hashes and licensing/source metadata.
 - Storage, USB, graphics, audio, network and power-management compatibility notes.
 - Known limitations, conflicts, required user decisions and rollback behavior.
 
 Profiles must be declarative and validated before use. Do not execute arbitrary scripts from a profile. Do not write to disks, firmware variables or NVRAM as a side effect of profile matching.
+
+## One machine, one effective profile
+
+For each selected boot target, QBoot must resolve exactly one effective hardware profile. A generic base profile may be combined with one exact system/board profile and narrowly scoped device overlays, but two competing motherboard profiles must never be merged.
+
+The selected profile owns the machine-level configuration. Device overlays can contribute only to the specific hardware IDs or ACPI paths they match. If two overlays claim an exclusive device role, or their ACPI/device-property changes collide, the resolver must reject the combination before loading components.
+
+The same boot medium may contain profiles for many different computers. Only the profile matching the computer currently running QBoot is selected for that boot target; other profiles remain inactive. The selection must be deterministic and visible in diagnostics.
 
 ## Repository organization
 
@@ -64,7 +73,7 @@ profiles/
           manifests/
 ```
 
-The index is a searchable catalog. Each profile has its own evidence and revision history. Shared fragments may be referenced by multiple profiles instead of copied.
+The index is a searchable catalog. Each profile has its own evidence and revision history. Shared components are referenced by catalog ID rather than copied into each board directory. See [COMPONENT-CATALOG.md](COMPONENT-CATALOG.md).
 
 ## Evidence and maintenance
 
@@ -79,7 +88,7 @@ Every profile must include:
 - Test machine or VM details and a clear result: detected, configuration loaded, EFI handoff tested, OS booted, or usable.
 - Known issues, required settings, contributors and source/licensing information.
 
-A profile must never be labelled verified merely because its identifiers were added to the database. Verification requires reproducible testing on the stated hardware and OS release. Changes to ACPI, SMBIOS, device properties or driver manifests require review and regression testing.
+A profile must never be labelled verified merely because its identifiers were added to the database. Verification requires reproducible testing on the stated hardware and OS release. Changes to ACPI, SMBIOS, device properties or component manifests require review and regression testing.
 
 ## Bundled files and licensing
 
@@ -92,6 +101,7 @@ QBoot must not redistribute Apple's proprietary `boot.efi`, macOS system files o
 - A documented, versioned profile schema and index exist.
 - Each contributed motherboard model and materially different board revision has a separate, traceable record.
 - Exact-match, ambiguous-match and generic-fallback behavior have automated tests.
-- The selected profile and reasons for the match are visible to the user.
-- No profile is auto-applied without satisfying its mandatory identifiers and verification policy.
+- Exactly one effective motherboard profile is selected for each boot target.
+- The selected profile, component versions and reasons for the match are visible to the user.
+- Conflicting profiles or components are rejected before loading; no silent winner is chosen.
 - The database distinguishes tested hardware/OS combinations from untested or experimental records.

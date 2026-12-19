@@ -67,7 +67,12 @@ Finding an HFS+ volume, finding boot.efi, validating its PE/COFF image, firmware
 
 These terms must not be conflated.
 
+## Hardware profiles and component resolution
 
-## Hardware profile database
+QBoot uses one centralized component catalog and a versioned hardware-profile database. The catalog stores each component once; profiles reference component IDs and compatible versions instead of carrying duplicate files for every motherboard. A profile can describe the SMBIOS policy, ACPI changes, device properties, boot arguments and driver/component requirements for a specific system or board revision.
 
-QBoot will maintain a versioned database of hardware profiles rather than shipping a separate executable for every motherboard. Profiles identify exact system models, baseboards and materially different board revisions using DMI/SMBIOS, BIOS/UEFI metadata, CPU identity, PCI vendor/device/subsystem IDs and relevant ACPI identifiers. A deterministic matcher selects a verified profile only when its mandatory identifiers match; ambiguous or unknown systems fall back to a conservative generic configuration and report the match reason. Profiles may describe SMBIOS policy, ACPI patches, device properties, boot arguments and driver manifests. Profile data is declarative and validated; matching must not run arbitrary scripts or modify disks/NVRAM. QBoot bundles only components it is legally permitted to redistribute. See [HARDWARE-PROFILES.md](HARDWARE-PROFILES.md).
+For each boot target, the matcher selects exactly one effective machine profile. A generic base and narrowly scoped device overlays may be composed only when their match conditions are satisfied. Competing board profiles are never merged. The component resolver then validates dependencies, architecture/firmware/OS compatibility, exclusive device ownership, declared conflicts and ACPI/property collisions before loading anything.
+
+If multiple candidates tie or components conflict, QBoot must stop automatic assembly and report the conflict; it must not pick a winner based on file order. Unknown hardware falls back to a conservative generic profile. The selected profile, components and match reasons are shown to the user. Matching and resolution are read-only and cannot run arbitrary profile scripts or silently write disks/NVRAM.
+
+Only components with clear redistribution rights are bundled. Other components are represented by manifests containing their official source, version, hash and licensing metadata. See [HARDWARE-PROFILES.md](HARDWARE-PROFILES.md) and [COMPONENT-CATALOG.md](COMPONENT-CATALOG.md).
