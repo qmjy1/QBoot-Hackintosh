@@ -143,7 +143,7 @@ int main(void) {
     make_test_image();
     put16(image + 1024, 0x4858); /* HFSX */
     put16(image + 1024 + 2, 5);
-    image[5 * 512 + 51] = 0xBC; /* HFSX binary, case-sensitive keys */
+    image[4 * 512 + 51] = 0xBC; /* HFSX binary, case-sensitive keys */
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
     assert(volume.is_hfsx == 1);
     assert(volume.catalog_case_sensitive == 1);
