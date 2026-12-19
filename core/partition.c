@@ -27,10 +27,40 @@ static int add_u64(uint64_t a, uint64_t b, uint64_t *out) {
 }
 
 static int mul_u64(uint64_t a, uint64_t b, uint64_t *out) {
-    if (a && b > UINT64_MAX / a)
+    uint32_t a_low = (uint32_t)a;
+    uint32_t a_high = (uint32_t)(a >> 32);
+    uint32_t b_low = (uint32_t)b;
+    uint32_t b_high = (uint32_t)(b >> 32);
+    uint64_t low_product;
+    uint64_t cross_one;
+    uint64_t cross_two;
+    uint64_t high;
+
+    if (!a || !b) {
+        *out = 0;
+        return 1;
+    }
+    if (a_high && b_high)
         return 0;
-    *out = a * b;
+    low_product = (uint64_t)a_low * b_low;
+    cross_one = (uint64_t)a_high * b_low;
+    cross_two = (uint64_t)a_low * b_high;
+    if (cross_one > UINT32_MAX || cross_two > UINT32_MAX)
+        return 0;
+    high = (low_product >> 32) + cross_one + cross_two;
+    if (high > UINT32_MAX)
+        return 0;
+    *out = (high << 32) | (uint32_t)low_product;
     return 1;
+}
+
+static unsigned block_shift(uint32_t block_size) {
+    unsigned shift = 0;
+    while (block_size > 1u) {
+        block_size >>= 1;
+        ++shift;
+    }
+    return shift;
 }
 
 static uint32_t crc32_update(uint32_t crc, const uint8_t *data, size_t length) {
@@ -52,10 +82,14 @@ static int append_partition(
     return QBOOT_PART_OK;
 }
 
+/* The parser is single-threaded during boot; reuse bounded static scratch. */
+static uint8_t g_gpt_header_scratch[4096];
+static uint8_t g_gpt_entry_scratch[GPT_MAX_ENTRY_SIZE];
+
 static int scan_gpt(
     const qboot_partition_disk *disk, qboot_partition_table *table) {
-    uint8_t header[4096];
-    uint8_t entry[GPT_MAX_ENTRY_SIZE];
+    uint8_t *header = g_gpt_header_scratch;
+    uint8_t *entry = g_gpt_entry_scratch;
     uint32_t block_size = disk->logical_block_size;
     uint32_t header_size;
     uint32_t saved_header_crc;
@@ -64,6 +98,7 @@ static int scan_gpt(
     uint32_t expected_entries_crc;
     uint32_t crc;
     uint64_t total_blocks;
+    uint64_t first_usable_byte;
     uint64_t current_lba;
     uint64_t backup_lba;
     uint64_t first_usable;
@@ -73,12 +108,14 @@ static int scan_gpt(
     uint64_t table_offset;
     uint64_t table_end;
     uint32_t i;
+    unsigned shift;
 
-    if (block_size < 512 || block_size > sizeof(header) ||
+    if (block_size < 512 || block_size > sizeof(g_gpt_header_scratch) ||
         (block_size & (block_size - 1u)) != 0 ||
         disk->byte_size < (uint64_t)block_size * 3u)
         return QBOOT_PART_E_INVALID;
-    total_blocks = disk->byte_size / block_size;
+    shift = block_shift(block_size);
+    total_blocks = disk->byte_size >> shift;
     if (disk->read(disk->context, block_size, header, block_size) != 0)
         return QBOOT_PART_E_IO;
     if (memcmp(header, "EFI PART", 8) != 0)
@@ -104,8 +141,9 @@ static int scan_gpt(
     entry_size = le32(header + 84);
     expected_entries_crc = le32(header + 88);
 
-    if (current_lba != 1 || backup_lba >= total_blocks ||
-        first_usable > last_usable || last_usable >= total_blocks ||
+    if (current_lba != 1 || backup_lba != total_blocks - 1u ||
+        first_usable > last_usable || last_usable >= backup_lba ||
+        entry_lba <= current_lba ||
         !entry_count || entry_count > GPT_MAX_ENTRY_COUNT ||
         entry_size < 128 || entry_size > GPT_MAX_ENTRY_SIZE ||
         (entry_size & 7u) != 0 ||
@@ -113,7 +151,8 @@ static int scan_gpt(
         table_bytes > GPT_MAX_TABLE_BYTES ||
         !mul_u64(entry_lba, block_size, &table_offset) ||
         !add_u64(table_offset, table_bytes, &table_end) ||
-        table_end > disk->byte_size)
+        !mul_u64(first_usable, block_size, &first_usable_byte) ||
+        table_end > first_usable_byte || table_end > disk->byte_size)
         return QBOOT_PART_E_INVALID;
 
     /* Validate the entire entry-array CRC before exposing any partition. */
@@ -192,7 +231,7 @@ static int scan_mbr(
         if (!type || !count)
             continue;
         if (!add_u64(first, (uint64_t)count - 1u, &end) ||
-            (end + 1u) > disk->byte_size / 512u)
+            (end + 1u) > disk->byte_size >> 9)
             return QBOOT_PART_E_INVALID;
 
         memset(&part, 0, sizeof(part));

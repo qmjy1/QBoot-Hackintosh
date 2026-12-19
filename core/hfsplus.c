@@ -23,9 +23,30 @@ static int add_u64(uint64_t a, uint64_t b, uint64_t *out) {
 }
 
 static int mul_u64(uint64_t a, uint64_t b, uint64_t *out) {
-    if (a && b > UINT64_MAX / a)
+    uint32_t a_low = (uint32_t)a;
+    uint32_t a_high = (uint32_t)(a >> 32);
+    uint32_t b_low = (uint32_t)b;
+    uint32_t b_high = (uint32_t)(b >> 32);
+    uint64_t low_product;
+    uint64_t cross_one;
+    uint64_t cross_two;
+    uint64_t high;
+
+    if (!a || !b) {
+        *out = 0;
+        return 1;
+    }
+    if (a_high && b_high)
         return 0;
-    *out = a * b;
+    low_product = (uint64_t)a_low * b_low;
+    cross_one = (uint64_t)a_high * b_low;
+    cross_two = (uint64_t)a_low * b_high;
+    if (cross_one > UINT32_MAX || cross_two > UINT32_MAX)
+        return 0;
+    high = (low_product >> 32) + cross_one + cross_two;
+    if (high > UINT32_MAX)
+        return 0;
+    *out = (high << 32) | (uint32_t)low_product;
     return 1;
 }
 
@@ -61,6 +82,9 @@ static int parse_fork(
         return QBOOT_HFS_E_INVALID;
     return QBOOT_HFS_OK;
 }
+
+/* Shared scratch keeps the early-boot reader independent of a large stack. */
+static uint8_t g_catalog_node_scratch[32768];
 
 static int read_fork(
     const qboot_hfsplus_volume *v,
@@ -234,7 +258,7 @@ static int find_child(
     int want_folder,
     uint32_t *child_id,
     qboot_hfsplus_fork *data_fork) {
-    uint8_t node[32768];
+    uint8_t *node = g_catalog_node_scratch;
     uint32_t node_id = v->catalog_first_leaf;
     uint32_t visited = 0;
 
