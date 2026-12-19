@@ -1,4 +1,4 @@
-name: QBoot Scaffold CI
+name: QBoot Build and Test
 
 on:
   push:
@@ -9,13 +9,27 @@ permissions:
   contents: read
 
 jobs:
-  scaffold:
-    name: Validate project scaffold
+  bios-prototype:
+    name: Build and boot Legacy BIOS prototype
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
-      - name: Validate scaffold
+      - name: Install assembler and emulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes nasm qemu-system-x86
+      - name: Validate repository scaffold
         run: make check
+      - name: Build BIOS image
+        run: make bios-image
+      - name: Boot BIOS image in QEMU
+        run: make bios-test
+      - name: Upload BIOS image
+        uses: actions/upload-artifact@v4
+        with:
+          name: qboot-legacy-bios-prototype
+          path: build/qboot-bios.img
+          if-no-files-found: error

@@ -2,18 +2,34 @@
 
 An independent, lightweight macOS boot manager for PC and Intel Mac hardware.
 
-> **Status:** Initial project scaffold. No macOS compatibility is claimed yet.
+> **Status:** Phase 1 implementation has started. The repository now contains an experimental Legacy BIOS boot-sector prototype. No macOS compatibility is claimed.
 
-QBoot is intentionally a boot manager—not a general-purpose operating system, desktop, PE environment or disk utility suite. Its job is to discover boot choices, present a clear menu, load the selected boot chain and hand off control.
+QBoot is a boot manager—not a general-purpose operating system, desktop, PE environment or disk utility suite. Its job is to discover boot choices, present a clear menu, load the selected boot chain and hand off control.
 
-## Goals
+## Current implementation
 
-- Legacy BIOS and UEFI support, developed as distinct entry paths.
-- Early boot code that does not assume modern CPU instructions.
-- Intel PC and Intel Mac compatibility research.
-- A polished, minimal boot picker with a mandatory text fallback.
-- Safe coexistence with existing boot managers and operating systems.
-- Reproducible tests and evidence-based compatibility claims.
+The first executable milestone is a 16-bit Legacy BIOS boot sector:
+
+- NASM builds an exactly 512-byte boot sector with the 0x55AA signature.
+- The boot sector uses 8086-compatible instructions and starts in BIOS real mode.
+- It displays a minimal text menu, reports the BIOS boot drive and accepts keyboard input.
+- ESC shows basic diagnostics; R requests a BIOS reboot.
+- COM1 serial output makes the boot UI testable in headless QEMU.
+- GitHub Actions builds the floppy image and runs a QEMU boot smoke test.
+
+This is deliberately a boot-sector/UI prototype, not yet an OS chainloader. It does not discover partitions, read filesystems, load kernels, probe CPU features, or start macOS. The CPU line in diagnostics reports the execution mode only; it is not a CPU identification result.
+
+## Build and test
+
+Requirements: Python 3 and NASM. QEMU system-x86 is additionally required for the emulator test.
+
+~~~sh
+make check
+make bios-image
+make bios-test
+~~~
+
+The image is written to build/qboot-bios.img as a 1.44 MiB floppy image. make bios-test boots it with QEMU and checks the serial-console menu. The image is an experimental artifact; do not install it to a real disk or overwrite an existing boot sector.
 
 ## Four phases
 
@@ -34,9 +50,9 @@ A phase is complete only with reproducible test evidence.
 
 **Important:** Running QBoot on a very old x86 CPU does not mean that CPU can run macOS. CPU instruction requirements, firmware, kernel architecture, graphics and drivers must be evaluated separately for each OS release.
 
-## Initial layout
+## Project layout
 
-```text
+~~~text
 boot/       BIOS and UEFI entry stages
 arch/       architecture-specific low-level code
 core/       boot manager core and handoff logic
@@ -49,9 +65,7 @@ tests/      host and boot-image tests
 tools/      build and validation utilities
 docs/       architecture, roadmap and compatibility records
 .github/    CI workflows
-```
-
-The initial scaffold does not yet produce a bootable image. Build instructions will be added with the first executable Phase 1 milestone.
+~~~
 
 ## Principles
 

@@ -7,8 +7,8 @@ QBoot-Hackintosh is a boot manager. It discovers boot choices, presents selectio
 ## Layers
 
 1. **Firmware entry**
-   - Legacy BIOS: small 16-bit bootstrap.
-   - UEFI IA32 and UEFI x86_64: separate firmware application targets.
+   - Legacy BIOS: small 16-bit bootstrap. The current prototype is a single 512-byte boot sector.
+   - UEFI IA32 and UEFI x86_64: separate firmware application targets, not implemented yet.
 2. **Early platform layer**
    - Establish a known execution mode.
    - Detect CPU features only after checking that detection instructions are supported.
@@ -26,6 +26,15 @@ QBoot-Hackintosh is a boot manager. It discovers boot choices, presents selectio
    - Text UI is mandatory fallback.
    - Graphical UI is optional and never required for boot.
    - Effects must be lightweight and disableable.
+
+## Current BIOS prototype contract
+
+- BIOS loads the first sector at physical address 0x7C00 and supplies the boot drive in DL.
+- The prototype initializes a 16-bit real-mode stack and retains the BIOS drive number for diagnostics.
+- It writes the same menu text to VGA text mode and COM1 serial output.
+- ESC prints diagnostics; R invokes BIOS interrupt INT 19h to restart the boot sequence.
+- There is no second stage, disk read, filesystem parser, boot-entry discovery, kernel loader or chainload path yet.
+- The assembly source is restricted to 8086-compatible instructions. This is an instruction-set design target, not a claim of tested support on every 8086-era machine or BIOS.
 
 ## CPU compatibility policy
 

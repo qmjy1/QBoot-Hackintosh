@@ -4,15 +4,18 @@
 
 **Goal:** establish reliable firmware entry paths and a minimal boot manager shell.
 
-- [ ] Define supported firmware environments and toolchains.
-- [ ] Prototype a Legacy BIOS 16-bit bootstrap with a documented entry contract.
+- [x] Define initial firmware entry contract for the BIOS boot-sector prototype.
+- [x] Implement a 16-bit Legacy BIOS boot-sector/UI prototype using 8086-compatible instructions.
+- [x] Add a NASM image builder and validate the 512-byte sector and 0x55AA signature.
+- [x] Add a headless QEMU smoke-test path and CI artifact publication.
 - [ ] Prototype UEFI IA32 and UEFI x86_64 applications.
 - [ ] Detect CPU identity and features without executing unsupported instructions.
-- [ ] Define memory-map and boot-device abstractions.
-- [ ] Implement a keyboard-operable text menu.
+- [ ] Define memory-map and boot-device abstractions beyond the BIOS drive byte.
+- [ ] Implement configurable boot-entry discovery and a functional boot-selection menu.
 - [ ] Define safe chainload and handoff interfaces.
-- [ ] Add host tests, QEMU tests and artifact inspection to CI.
 - [ ] Record results by firmware, CPU generation and test environment.
+
+**Current limitation:** the BIOS prototype displays a menu but has no disk/partition discovery, filesystem access, OS loader or chainload implementation. Adding the QEMU test to CI does not count as a passing test until a workflow run reports success.
 
 **Exit criteria:** repeatable boot into the QBoot menu on documented BIOS and UEFI targets, safe fallback behavior and no unsupported instruction execution in early boot.
 

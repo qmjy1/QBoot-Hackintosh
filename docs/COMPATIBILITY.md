@@ -6,7 +6,7 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 
 | Target | Intended role | Status |
 |---|---|---|
-| Legacy BIOS, 16-bit x86 entry | Early bootstrap | Planned |
+| Legacy BIOS, 16-bit x86 entry | Early bootstrap | Prototype; QEMU run pending |
 | 32-bit x86 | Intermediate boot path | Research |
 | x86_64 PC | Main modern target | Planned |
 | UEFI IA32 | 32-bit UEFI application | Planned |
