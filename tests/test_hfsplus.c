@@ -170,6 +170,34 @@ static void make_wrapped_test_image(void) {
     put16(mdb + 128, 16);     /* Embedded allocation block count. */
 }
 
+static void test_hfsplus_mutation_sweep(void) {
+    static uint8_t baseline[IMAGE_SIZE];
+    qboot_hfsplus_volume volume;
+    qboot_hfsplus_file file;
+    uint8_t signature[2];
+    unsigned i;
+
+    make_test_image();
+    memcpy(baseline, image, sizeof(baseline));
+    for (i = 0; i < 1024u; ++i) {
+        uint32_t offset = (i * 31u) % INNER_HFS_SIZE;
+        int result;
+
+        memcpy(image, baseline, sizeof(baseline));
+        image[offset] ^= (uint8_t)(1u << (i & 7u));
+        result = qboot_hfsplus_open(
+            &volume, image_read, 0, 0, INNER_HFS_SIZE);
+        if (result == QBOOT_HFS_OK) {
+            result = qboot_hfsplus_find_macos_boot_efi(&volume, &file);
+            if (result == QBOOT_HFS_OK)
+                (void)qboot_hfsplus_read_file(
+                    &volume, &file, 0, signature, sizeof(signature));
+        }
+    }
+    memcpy(image, baseline, sizeof(baseline));
+    puts("PASS: 1024 deterministic HFS+ metadata mutations completed under ASan/UBSan");
+}
+
 int main(void) {
     qboot_hfsplus_volume volume;
     qboot_hfsplus_file file;
@@ -345,5 +373,6 @@ int main(void) {
     puts("PASS: overlapping and out-of-volume extents are rejected");
     puts("PASS: catalog and overflow B-tree complete leaf chains and record counts validated");
     puts("PASS: journaled-volume clean-unmount and inconsistent-volume safety policy");
+    test_hfsplus_mutation_sweep();
     return 0;
 }
