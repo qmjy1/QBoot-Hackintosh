@@ -33,6 +33,7 @@ REQUIRED = (
     "tools/test_bios_chainload.py",
     "tools/build_uefi.py",
     "tools/test_uefi_qemu.py",
+    "tools/test_uefi_ia32_qemu.py",
     "tools/test_core.py",
 )
 missing = [name for name in REQUIRED if not (ROOT / name).is_file()]

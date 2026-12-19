@@ -10,7 +10,7 @@ help:
 	  '  make bios-test           - boot Stage 1 and Stage 2 in QEMU' \
 	  '  make bios-chainload-test - test MBR partition chainloading in QEMU' \
 	  '  make uefi-build          - build UEFI IA32 and x86_64 applications' \
-	  '  make uefi-test           - run x86_64 EFI app under OVMF/QEMU' \
+	  '  make uefi-test           - run IA32 and x86_64 EFI apps under OVMF/QEMU' \
 	  '  make core-test           - run portable filesystem and partition tests' \
 	  '  make test                - run all available validation targets' \
 	  '  make clean               - remove generated outputs'
