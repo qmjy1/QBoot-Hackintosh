@@ -84,6 +84,7 @@ static int read_fork(
         uint64_t extent_end;
         uint64_t local;
         uint64_t physical;
+        uint64_t physical_end;
         size_t chunk;
 
         if (!fork->extents[i].block_count)
@@ -107,8 +108,8 @@ static int read_fork(
         chunk = (size_t)(extent_bytes - local);
         if (chunk > length)
             chunk = length;
-        if (!add_u64(physical, (uint64_t)chunk, &extent_end) ||
-            extent_end > v->volume_length ||
+        if (!add_u64(physical, (uint64_t)chunk, &physical_end) ||
+            physical_end > v->volume_length ||
             !add_u64(v->partition_offset, physical, &physical))
             return QBOOT_HFS_E_INVALID;
         if (v->read(v->context, physical, out, chunk) != 0)

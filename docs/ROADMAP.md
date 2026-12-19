@@ -9,11 +9,11 @@
 - [x] Implement a two-stage BIOS loader with EDD and floppy CHS fallback.
 - [x] Add guarded 386/CPUID probing and long-mode capability reporting.
 - [x] Collect BIOS E820 memory-map entries with INT 12h fallback.
-- [x] Add MBR/GPT signature recognition (partition enumeration remains incomplete).
+- [x] Add MBR/GPT signature recognition in the BIOS prototype.\n- [x] Add a portable read-only MBR/GPT parser with header and entry-array CRC validation.\n- [x] Recognize Apple_HFS GPT and legacy MBR 0xAF partition types.
 - [x] Build UEFI IA32 and x86_64 text-mode applications.
 - [x] Enumerate UEFI Block I/O handles in the prototype.
 - [x] Add host and QEMU regression tests plus CI artifacts.
-- [ ] Enumerate GPT/MBR partitions and detect supported filesystems on both firmware paths.
+- [ ] Integrate the portable partition parser with BIOS and UEFI live block-device adapters.\n- [ ] Detect supported filesystems from enumerated partitions on both firmware paths.
 - [ ] Add a validated, configurable boot-entry model and selection UI.
 - [ ] Implement safe BIOS chainload and UEFI LoadImage/StartImage handoff.
 - [ ] Complete firmware memory-map collection and ExitBootServices handoff for UEFI.
@@ -28,8 +28,8 @@
 - [x] Record the common Intel Mac EFI boot path and distinguish it from BIOS/CSM boot.
 - [x] Document the HFS+ volume-header, catalog B-tree and file-fork/extent structures.
 - [x] Implement a read-only HFS+/HFSX volume-header and catalog-leaf prototype.
-- [x] Locate /System/Library/CoreServices/boot.efi in a synthetic HFS+ test volume.
-- [ ] Add GPT Apple_HFS partition discovery to BIOS and UEFI disk adapters.
+- [x] Locate /System/Library/CoreServices/boot.efi in a synthetic HFS+ test volume.\n- [x] Discover Apple_HFS partition types in validated GPT/MBR tables.
+- [ ] Integrate Apple_HFS partition discovery with BIOS and UEFI disk adapters.
 - [ ] Add extents-overflow B-tree support and complete HFS+ Unicode comparison.
 - [ ] Integrate the HFS+ reader with BIOS/UEFI block-device interfaces.
 - [ ] Validate Intel Mac OS X 10.4, 10.5, 10.6, 10.7, 10.8 and 10.9 boot.efi handoff separately.

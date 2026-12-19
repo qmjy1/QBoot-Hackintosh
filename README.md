@@ -2,7 +2,7 @@
 
 An independent, lightweight boot manager project for Intel Macs and compatible x86 PCs.
 
-> **Status:** Experimental Phase 1/2 engineering prototypes. The repository now has a two-stage Legacy BIOS path, buildable UEFI IA32/x86_64 applications, and a host-tested read-only HFS+ catalog reader. **No macOS release is currently claimed to boot.**
+> **Status:** Experimental Phase 1/2 engineering prototypes. The repository now has a two-stage Legacy BIOS path, buildable UEFI IA32/x86_64 applications, a host-tested read-only HFS+ catalog reader, and a CRC-checked MBR/GPT partition parser. **No macOS release is currently claimed to boot.**
 
 QBoot is a boot manager, not an operating system, desktop, PE environment or disk maintenance suite. Its intended job is to discover boot choices, present a minimal menu, load a selected boot chain and transfer control safely.
 
@@ -23,7 +23,7 @@ QBoot is a boot manager, not an operating system, desktop, PE environment or dis
 ### HFS+
 - A portable, read-only HFS+/HFSX volume reader validates the volume header, reads the catalog B-tree leaf chain, locates /System/Library/CoreServices/boot.efi, and reads its data fork.
 - Host tests use a synthetic HFS+ image. The reader currently supports the first eight fork extents and an ASCII exact-match path only; extents-overflow traversal, full Unicode case folding, HFS wrappers, journal replay and live-disk integration are not implemented.
-- Finding boot.efi is discovery evidence, not proof that the firmware can load it or that macOS will boot.
+- Finding boot.efi is discovery evidence, not proof that the firmware can load it or that macOS will boot.\n\n### Partition discovery core\n- A portable read-only parser validates MBR signatures, GPT header CRCs and GPT entry-array CRCs.\n- It recognizes Apple_HFS GPT partition GUIDs and legacy MBR type 0xAF.\n- The parser is host-tested but has not yet been connected to BIOS or UEFI live block-device discovery.
 
 ## Build and test
 

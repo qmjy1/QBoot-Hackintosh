@@ -23,7 +23,7 @@ HFS+ stores its volume header 1024 bytes from the start of the volume. The catal
 
 This table is a test plan, not a statement that the current implementation supports these releases. Actual requirements must be filled from legally obtained media and recorded test runs.
 
-## Implemented parser boundary
+## Partition discovery boundary\n\nThe portable partition core validates the primary GPT header checksum and full partition-array checksum before exposing entries. It recognizes the Apple_HFS partition type GUID and legacy MBR type 0xAF. Backup GPT recovery, extended MBR/logical partitions and firmware-device integration remain future work.\n\n## Implemented parser boundary
 
 The current portable reader is read-only. It:
 1. Validates an HFS+ or HFSX volume header and allocation geometry.

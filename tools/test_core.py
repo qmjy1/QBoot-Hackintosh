@@ -15,18 +15,30 @@ def main() -> int:
     if not compiler:
         print("ERROR: a C compiler (cc or clang) is required", file=sys.stderr)
         return 2
-    output = ROOT / "build" / "test-hfsplus"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    command = [
-        compiler, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-        "-fsanitize=address,undefined",
-        str(ROOT / "core" / "hfsplus.c"),
-        str(ROOT / "tests" / "test_hfsplus.c"),
-        "-o", str(output),
-    ]
-    print("+", " ".join(command))
-    subprocess.run(command, cwd=ROOT, check=True)
-    subprocess.run([str(output)], cwd=ROOT, check=True)
+    build_dir = ROOT / "build"
+    build_dir.mkdir(parents=True, exist_ok=True)
+    suites = (
+        (
+            "test-hfsplus",
+            ROOT / "core" / "hfsplus.c",
+            ROOT / "tests" / "test_hfsplus.c",
+        ),
+        (
+            "test-partition",
+            ROOT / "core" / "partition.c",
+            ROOT / "tests" / "test_partition.c",
+        ),
+    )
+    for name, source, test in suites:
+        output = build_dir / name
+        command = [
+            compiler, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+            "-fsanitize=address,undefined",
+            str(source), str(test), "-o", str(output),
+        ]
+        print("+", " ".join(command))
+        subprocess.run(command, cwd=ROOT, check=True)
+        subprocess.run([str(output)], cwd=ROOT, check=True)
     return 0
 
 

@@ -67,10 +67,12 @@ static size_t add_file(uint8_t *node, size_t pos, unsigned index,
     data = pos + 2 + key_len;
     put16(node + data, 2);
     put32(node + data + 8, file_id);
-    put64(node + data + 88, 8);
-    put32(node + data + 100, 1);
+    put64(node + data + 88, 516);
+    put32(node + data + 100, 2);
     put32(node + data + 104, 6);
     put32(node + data + 108, 1);
+    put32(node + data + 112, 8);
+    put32(node + data + 116, 1);
     return data + 168;
 }
 
@@ -115,7 +117,8 @@ static void make_test_image(void) {
         put16(leaf + 512 - 2 * (i + 1), starts[i]);
     put16(leaf + 512 - 2 * 5, (uint16_t)pos);
 
-    memcpy(image + 6 * 512, "MZBOOT!!", 8);
+    memcpy(image + 6 * 512 + 508, "MZBO", 4);
+    memcpy(image + 8 * 512, "OT!!", 4);
 }
 
 int main(void) {
@@ -129,8 +132,8 @@ int main(void) {
     assert(volume.catalog_node_size == 512);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_OK);
     assert(file.file_id == 19);
-    assert(file.data_fork.logical_size == 8);
-    assert(qboot_hfsplus_read_file(&volume, &file, 0, contents, sizeof(contents)) == QBOOT_HFS_OK);
+    assert(file.data_fork.logical_size == 516);
+    assert(qboot_hfsplus_read_file(&volume, &file, 508, contents, sizeof(contents)) == QBOOT_HFS_OK);
     assert(memcmp(contents, "MZBOOT!!", sizeof(contents)) == 0);
 
     image[1024] = 0;

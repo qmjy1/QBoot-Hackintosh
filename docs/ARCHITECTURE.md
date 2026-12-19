@@ -24,6 +24,10 @@ QBoot-Hackintosh is a boot manager. It discovers boot choices, presents selectio
 
 ## Portable core
 
+### Partition tables
+
+The partition module parses MBR primary entries and primary GPT tables through a read-only byte-range callback. GPT header CRC and the complete partition-entry-array CRC are validated before any entry is exposed. Apple_HFS GPT GUID and legacy MBR type 0xAF are recognized. The module is host-tested but is not yet wired to BIOS/UEFI live disk adapters; backup GPT headers and extended MBR/logical partitions are not handled.
+
 The HFS+ reader is independent of firmware. Its storage contract is a read-only byte-range callback, allowing later adapters to use BIOS EDD, UEFI Block I/O or host test images.
 
 The reader currently:

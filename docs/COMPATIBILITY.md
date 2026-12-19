@@ -21,8 +21,8 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 | Format | Current evidence | Status |
 |---|---|---|
 | MBR | BIOS stage 2 recognizes the boot signature | Signature only |
-| GPT | BIOS stage 2 recognizes the primary GPT header signature | Signature only |
-| HFS+ | Host parser validates a synthetic volume, walks a simple catalog leaf chain and finds boot.efi | Synthetic test only |
+| GPT | Core parser validates primary header and entry-array CRCs; BIOS stage 2 separately recognizes the signature | Host parser test; firmware integration pending |
+| HFS+ | Host parser validates synthetic H+ / HX volume headers, walks catalog leaf nodes, finds boot.efi and reads across two extents | Synthetic test only |
 | HFSX | Signature accepted by parser; live-volume test pending | Not validated |
 | HFS wrapper | Not implemented | Unsupported |
 | APFS | Not implemented | Unsupported |
