@@ -88,6 +88,7 @@ def main() -> int:
         "QBOOT_TEST_MBR_HARDDRIVE_NODE_PASS",
         "QBOOT_TEST_MBR_LOGICAL_REJECT_PASS",
         "QBOOT_TEST_DEVICE_PATH_RESOLVED",
+        "QBOOT_TEST_CHILD_PE_VALIDATED",
         "QBOOT_TEST_LOADED_IMAGE_CONTEXT_PASS",
         "QBOOT_TEST_START_IMAGE_PASS",
         "QBOOT_LOADIMAGE_DEVICEPATH_PASS",
@@ -110,6 +111,7 @@ def main() -> int:
     print("PASS: production GPT Hard Drive Device Path fields and GUID validated")
     print("PASS: production MBR Hard Drive Device Path fields and signature validated")
     print("PASS: unsupported MBR logical partition path rejected explicitly")
+    print("PASS: production PE validator accepted the child EFI image and rejected IA32 mismatch")
     print("PASS: LocateDevicePath resolved the ESP filesystem handle")
     print("PASS: LoadImage supplied a non-null DevicePath with an in-memory source")
     print("PASS: child Loaded Image context and StartImage execution verified")

@@ -1063,6 +1063,7 @@ static int qemu_test_load_image_device_path(
     CHAR16 *exit_data = (CHAR16 *)0;
     void *loaded_path_protocol = (void *)0;
     EFI_STATUS status;
+    qboot_pe_info child_pe_info;
     qboot_efi_entry test_entry;
 
     if (!bs)
@@ -1115,6 +1116,24 @@ static int qemu_test_load_image_device_path(
         return 0;
     }
     qemu_debug_text("QBOOT_TEST_DEVICE_PATH_RESOLVED\\n");
+
+    if (qboot_pe_validate(
+            QBOOT_TEST_CHILD_IMAGE,
+            (size_t)QBOOT_TEST_CHILD_IMAGE_SIZE,
+            QBOOT_PE_MACHINE_X64, &child_pe_info) != QBOOT_PE_OK) {
+        qemu_debug_text("QBOOT_TEST_CHILD_PE_VALIDATION_FAIL\\n");
+        (void)free_pool(child_path);
+        return 0;
+    }
+    if (qboot_pe_validate(
+            QBOOT_TEST_CHILD_IMAGE,
+            (size_t)QBOOT_TEST_CHILD_IMAGE_SIZE,
+            QBOOT_PE_MACHINE_I386, &child_pe_info) != QBOOT_PE_E_MACHINE) {
+        qemu_debug_text("QBOOT_TEST_CHILD_PE_ARCH_GUARD_FAIL\\n");
+        (void)free_pool(child_path);
+        return 0;
+    }
+    qemu_debug_text("QBOOT_TEST_CHILD_PE_VALIDATED\\n");
 
     status = load_image(0, parent_image, child_path,
                         (void *)QBOOT_TEST_CHILD_IMAGE,
