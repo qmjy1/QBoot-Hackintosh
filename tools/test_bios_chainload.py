@@ -73,8 +73,8 @@ def main() -> int:
     disk[primary_entry + 1:primary_entry + 4] = bytes((0x01, 0x01, 0x00))
     disk[primary_entry + 4] = 0x83
     disk[primary_entry + 5:primary_entry + 8] = bytes((0xFE, 0xFF, 0xFF))
-    disk[primary_entry + 8:primary_entry + 12] = (64).to_bytes(4, "little")
-    disk[primary_entry + 12:primary_entry + 16] = (8192).to_bytes(4, "little")
+    disk[primary_entry + 8:primary_entry + 12] = (256).to_bytes(4, "little")
+    disk[primary_entry + 12:primary_entry + 16] = (1024).to_bytes(4, "little")
     disk[510:512] = b"\\x55\\xAA"
 
     ebr1_offset = 16 * SECTOR
