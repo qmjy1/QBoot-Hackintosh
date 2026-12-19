@@ -44,6 +44,7 @@ static int ranges_overlap(uint32_t a_first, uint32_t a_end,
 int qboot_pe_validate(const void *image, size_t image_length,
                       uint16_t expected_machine, qboot_pe_info *info) {
     const uint8_t *bytes = (const uint8_t *)image;
+    uint32_t validation_stage = 1u;
     uint32_t pe_offset, coff_offset, optional_offset, section_offset;
     uint32_t section_table_bytes, section_table_end;
     uint32_t entry_rva, section_alignment, file_alignment;
@@ -53,20 +54,27 @@ int qboot_pe_validate(const void *image, size_t image_length,
     uint32_t i;
     int entry_is_executable = 0;
 
+#define PE_INVALID() do { \
+    if (info) info->failure_stage = validation_stage; \
+    return QBOOT_PE_E_INVALID; \
+} while (0)
+
     if (info)
         memset(info, 0, sizeof(*info));
 
+    validation_stage = 1u;
     if (!bytes || image_length < PE_DOS_HEADER_MIN ||
         image_length > PE_MAX_IMAGE_SIZE ||
         bytes[0] != 'M' || bytes[1] != 'Z')
-        return QBOOT_PE_E_INVALID;
+        PE_INVALID();
 
     pe_offset = read_le32(bytes + 0x3Cu);
+    validation_stage = 2u;
     if (pe_offset < PE_DOS_HEADER_MIN ||
         !range_ok(image_length, pe_offset,
                   4u + PE_COFF_HEADER_SIZE) ||
         memcmp(bytes + pe_offset, "PE\\0\\0", 4u) != 0)
-        return QBOOT_PE_E_INVALID;
+        PE_INVALID();
 
     coff_offset = pe_offset + 4u;
     machine = read_le16(bytes + coff_offset);
@@ -79,14 +87,16 @@ int qboot_pe_validate(const void *image, size_t image_length,
         (expected_machine && machine != expected_machine))
         return QBOOT_PE_E_MACHINE;
 
+    validation_stage = 3u;
     if (!section_count || section_count > PE_MAX_SECTIONS ||
         !(characteristics & PE_FILE_EXECUTABLE_IMAGE) ||
         (characteristics & PE_FILE_DLL))
-        return QBOOT_PE_E_INVALID;
+        PE_INVALID();
 
     optional_offset = coff_offset + PE_COFF_HEADER_SIZE;
+    validation_stage = 4u;
     if (!range_ok(image_length, optional_offset, optional_size))
-        return QBOOT_PE_E_INVALID;
+        PE_INVALID();
 
     optional_magic = read_le16(bytes + optional_offset);
     if (machine == QBOOT_PE_MACHINE_I386) {
@@ -101,8 +111,9 @@ int qboot_pe_validate(const void *image, size_t image_length,
         directory_count = read_le32(bytes + optional_offset + 108u);
     }
 
+    validation_stage = 5u;
     if (directory_count > (optional_size - directory_offset) / 8u)
-        return QBOOT_PE_E_INVALID;
+        PE_INVALID();
 
     entry_rva = read_le32(bytes + optional_offset + 16u);
     section_alignment = read_le32(bytes + optional_offset + 32u);
@@ -114,6 +125,17 @@ int qboot_pe_validate(const void *image, size_t image_length,
     if (subsystem != QBOOT_PE_SUBSYSTEM_EFI_APPLICATION)
         return QBOOT_PE_E_SUBSYSTEM;
 
+    validation_stage = 6u;
+    if (info) {
+        info->failure_stage = 0u;
+        info->machine = machine;
+        info->optional_magic = optional_magic;
+        info->subsystem = subsystem;
+        info->section_count = section_count;
+        info->entry_rva = entry_rva;
+        info->image_size = image_size;
+        info->header_size = header_size;
+    }
     if (!entry_rva ||
         !power_of_two(section_alignment) ||
         !power_of_two(file_alignment) ||
@@ -126,15 +148,17 @@ int qboot_pe_validate(const void *image, size_t image_length,
         !header_size || header_size > image_length ||
         header_size % file_alignment ||
         entry_rva >= image_size)
-        return QBOOT_PE_E_INVALID;
+        PE_INVALID();
 
     section_offset = optional_offset + optional_size;
     section_table_bytes = (uint32_t)section_count * PE_SECTION_HEADER_SIZE;
+    validation_stage = 7u;
     if (!add_u32(section_offset, section_table_bytes, &section_table_end) ||
         section_table_end > header_size ||
         !range_ok(image_length, section_offset, section_table_bytes))
-        return QBOOT_PE_E_INVALID;
+        PE_INVALID();
 
+    validation_stage = 8u;
     for (i = 0; i < section_count; ++i) {
         const uint8_t *section = bytes + section_offset +
                                  (size_t)i * PE_SECTION_HEADER_SIZE;
@@ -198,8 +222,9 @@ int qboot_pe_validate(const void *image, size_t image_length,
         }
     }
 
+    validation_stage = 9u;
     if (!entry_is_executable)
-        return QBOOT_PE_E_INVALID;
+        PE_INVALID();
 
     if (info) {
         info->machine = machine;

@@ -1064,6 +1064,7 @@ static int qemu_test_load_image_device_path(
     void *loaded_path_protocol = (void *)0;
     EFI_STATUS status;
     qboot_pe_info child_pe_info;
+    int child_pe_result;
     qboot_efi_entry test_entry;
 
     if (!bs)
@@ -1117,17 +1118,31 @@ static int qemu_test_load_image_device_path(
     }
     qemu_debug_text("QBOOT_TEST_DEVICE_PATH_RESOLVED\\n");
 
-    if (qboot_pe_validate(
-            QBOOT_TEST_CHILD_IMAGE,
-            (size_t)QBOOT_TEST_CHILD_IMAGE_SIZE,
-            QBOOT_PE_MACHINE_X64, &child_pe_info) != QBOOT_PE_OK) {
+    child_pe_result = qboot_pe_validate(
+        QBOOT_TEST_CHILD_IMAGE,
+        (size_t)QBOOT_TEST_CHILD_IMAGE_SIZE,
+        QBOOT_PE_MACHINE_X64, &child_pe_info);
+    if (child_pe_result != QBOOT_PE_OK) {
         qemu_debug_u32("QBOOT_TEST_CHILD_PE_STATUS=",
-                        (u32)(-qboot_pe_validate(
-                            QBOOT_TEST_CHILD_IMAGE,
-                            (size_t)QBOOT_TEST_CHILD_IMAGE_SIZE,
-                            QBOOT_PE_MACHINE_X64, &child_pe_info)));
-        qemu_debug_u32("QBOOT_TEST_CHILD_PE_SIZE=",
-                        (u32)QBOOT_TEST_CHILD_IMAGE_SIZE);
+                       (u32)(-child_pe_result));
+        qemu_debug_u32("QBOOT_TEST_CHILD_PE_STAGE=",
+                       child_pe_info.failure_stage);
+        qemu_debug_u32("QBOOT_TEST_CHILD_PE_MACHINE=",
+                       child_pe_info.machine);
+        qemu_debug_u32("QBOOT_TEST_CHILD_PE_MAGIC=",
+                       child_pe_info.optional_magic);
+        qemu_debug_u32("QBOOT_TEST_CHILD_PE_SUBSYSTEM=",
+                       child_pe_info.subsystem);
+        qemu_debug_u32("QBOOT_TEST_CHILD_PE_SECTIONS=",
+                       child_pe_info.section_count);
+        qemu_debug_u32("QBOOT_TEST_CHILD_PE_ENTRY=",
+                       child_pe_info.entry_rva);
+        qemu_debug_u32("QBOOT_TEST_CHILD_PE_IMAGE_SIZE=",
+                       child_pe_info.image_size);
+        qemu_debug_u32("QBOOT_TEST_CHILD_PE_HEADER_SIZE=",
+                       child_pe_info.header_size);
+        qemu_debug_u32("QBOOT_TEST_CHILD_PE_FILE_SIZE=",
+                       (u32)QBOOT_TEST_CHILD_IMAGE_SIZE);
         qemu_debug_text("QBOOT_TEST_CHILD_PE_VALIDATION_FAIL\\n");
         (void)free_pool(child_path);
         return 0;

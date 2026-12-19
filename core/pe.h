@@ -27,6 +27,7 @@ typedef struct {
     uint32_t entry_rva;
     uint32_t image_size;
     uint32_t header_size;
+    uint32_t failure_stage;
 } qboot_pe_info;
 
 /* Validate an EFI PE/COFF image without executing or modifying it. */
