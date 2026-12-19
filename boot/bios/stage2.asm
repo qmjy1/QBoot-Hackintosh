@@ -869,19 +869,19 @@ chainload_partition_text db 13,10,'Affected MBR partition: 0x',0
 bios_ah_text db 13,10,'BIOS AH status: 0x',0
 expected_vbr_signature db 13,10,'Expected VBR signature: 0x',0
 observed_vbr_signature db 13,10,'Observed VBR signature: 0x',0
-ebr_read_failed db 13,10,'QBOOT: BIOS could not read an EBR; later logical partitions were not scanned.',13,10,0
+ebr_read_failed db 13,10,'QBOOT: EBR read failed.',13,10,0
 ebr_read_code db 'QBOOT_ERROR=QBD-BIOS-EBR-READ-0001',13,10,0
-ebr_signature_failed db 13,10,'QBOOT: EBR was read, but its boot-record signature is invalid.',13,10,0
+ebr_signature_failed db 13,10,'QBOOT: EBR signature invalid.',13,10,0
 ebr_signature_code db 'QBOOT_ERROR=QBD-BIOS-EBR-SIGNATURE-0002',13,10,0
-ebr_cycle_failed db 13,10,'QBOOT: EBR chain contains a cycle; remaining logical partitions were not scanned.',13,10,0
+ebr_cycle_failed db 13,10,'QBOOT: EBR cycle detected.',13,10,0
 ebr_cycle_code db 'QBOOT_ERROR=QBD-BIOS-EBR-CYCLE-0003',13,10,0
-ebr_link_failed db 13,10,'QBOOT: EBR link is malformed or points outside the extended partition.',13,10,0
+ebr_link_failed db 13,10,'QBOOT: EBR link invalid.',13,10,0
 ebr_link_code db 'QBOOT_ERROR=QBD-BIOS-EBR-LINK-0004',13,10,0
-ebr_entry_failed db 13,10,'QBOOT: EBR logical-partition entry has invalid type, status or bounds.',13,10,0
+ebr_entry_failed db 13,10,'QBOOT: EBR partition entry invalid.',13,10,0
 ebr_entry_code db 'QBOOT_ERROR=QBD-BIOS-EBR-ENTRY-0005',13,10,0
-ebr_limit_failed db 13,10,'QBOOT: EBR traversal reached its 32-record safety limit.',13,10,0
+ebr_limit_failed db 13,10,'QBOOT: EBR scan limit reached.',13,10,0
 ebr_limit_code db 'QBOOT_ERROR=QBD-BIOS-EBR-LIMIT-0006',13,10,0
-ebr_menu_capacity db 13,10,'QBOOT: BIOS menu capacity reached; later logical partitions were not scanned.',13,10,0
+ebr_menu_capacity db 13,10,'QBOOT: logical-partition menu limit reached.',13,10,0
 ebr_menu_warning_code db 'QBOOT_WARNING=QBW-BIOS-EBR-MENU-CAPACITY-0001',13,10,0
 ebr_lba_text db 13,10,'Affected EBR LBA: 0x',0
 ebr_link_target_text db 13,10,'EBR link target LBA: 0x',0
