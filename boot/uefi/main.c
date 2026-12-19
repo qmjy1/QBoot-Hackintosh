@@ -252,9 +252,11 @@ static u32 read_le32(const u8 *p) {
            ((u32)p[2] << 16) | ((u32)p[3] << 24);
 }
 
+#if defined(QBOOT_UEFI_QEMU_TEST)
 static u64 read_le64(const u8 *p) {
     return (u64)read_le32(p) | ((u64)read_le32(p + 4u) << 32);
 }
+#endif
 
 static void write_le16(u8 *p, u16 value) {
     p[0] = (u8)value;
@@ -760,11 +762,10 @@ static EFI_STATUS boot_entry(
         st, entry, gBootFilePath, &device_path, &device_path_size);
     (void)device_path_size;
     if (status != EFI_SUCCESS || !device_path) {
-        if (entry->Partition.scheme == QBOOT_PART_SCHEME_MBR &&
-            entry->Partition.partition_number > 4u)
-            print(st, L"ERROR: this logical MBR partition has no standard UEFI Hard Drive path (MBR slots 1-4 only).\r\n");
+        if (status == (EFI_STATUS)3)
+            print(st, L"ERROR: this logical MBR partition cannot be represented by a standard UEFI Hard Drive Device Path (MBR slots 1-4 only).\\r\\n");
         else
-            print(st, L"ERROR: cannot construct a valid source device path for this boot volume.\r\n");
+            print(st, L"ERROR: cannot construct a valid source device path for this boot volume.\\r\\n");
         print(st, L"QBOOT_STAGE=DEVICE_PATH_BUILD_FAILED\r\n");
         return status ? status : (EFI_STATUS)2;
     }

@@ -84,6 +84,9 @@ def main() -> int:
 
     required_markers = (
         "QBOOT_UEFI_TEST_PASS",
+        "QBOOT_TEST_GPT_HARDDRIVE_NODE_PASS",
+        "QBOOT_TEST_MBR_HARDDRIVE_NODE_PASS",
+        "QBOOT_TEST_MBR_LOGICAL_REJECT_PASS",
         "QBOOT_TEST_DEVICE_PATH_RESOLVED",
         "QBOOT_TEST_LOADED_IMAGE_CONTEXT_PASS",
         "QBOOT_TEST_START_IMAGE_PASS",
@@ -104,6 +107,9 @@ def main() -> int:
     print("PASS: OVMF executed the x86_64 QBoot EFI application")
     print("PASS: UEFI Block I/O enumeration found a present media handle")
     print("PASS: EFI application reached the post-discovery test point")
+    print("PASS: production GPT Hard Drive Device Path fields and GUID validated")
+    print("PASS: production MBR Hard Drive Device Path fields and signature validated")
+    print("PASS: unsupported MBR logical partition path rejected explicitly")
     print("PASS: LocateDevicePath resolved the ESP filesystem handle")
     print("PASS: LoadImage supplied a non-null DevicePath with an in-memory source")
     print("PASS: child Loaded Image context and StartImage execution verified")
