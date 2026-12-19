@@ -65,6 +65,7 @@ typedef struct {
     uint8_t cleanly_unmounted;
     uint8_t is_inconsistent;
     uint8_t used_hfs_wrapper;
+    uint8_t used_alternate_header;
     uint16_t wrapper_embed_start_block;
     uint16_t wrapper_embed_block_count;
     uint32_t wrapper_allocation_block_size;

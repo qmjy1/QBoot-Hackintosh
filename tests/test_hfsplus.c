@@ -149,6 +149,11 @@ static void make_test_image(void) {
     memcpy(image + 12 * 512 + 508, "MZBO", 4);
     memcpy(image + 13 * 512, "OT!!", 4);
 }
+static void make_test_image_with_alternate(void) {
+    make_test_image();
+    memcpy(image + INNER_HFS_SIZE - 1024u, image + 1024u, 512u);
+}
+
 static void make_wrapped_test_image(void) {
     uint8_t *mdb;
     memmove(image + WRAPPER_EMBED_RELATIVE, image, INNER_HFS_SIZE);
@@ -170,7 +175,7 @@ int main(void) {
     char contents[8];
 
     make_test_image();
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
     assert(volume.allocation_block_size == 512);
     assert(volume.catalog_node_size == 512);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_OK);
@@ -178,6 +183,13 @@ int main(void) {
     assert(file.data_fork.logical_size == 516);
     assert(qboot_hfsplus_read_file(&volume, &file, 508, contents, sizeof(contents)) == QBOOT_HFS_OK);
     assert(memcmp(contents, "MZBOOT!!", sizeof(contents)) == 0);
+
+    make_wrapped_test_image();
+    memcpy(image + WRAPPER_EMBED_RELATIVE + INNER_HFS_SIZE - 1024u,
+           image + WRAPPER_EMBED_RELATIVE + 1024u, 512u);
+    put16(image + WRAPPER_EMBED_RELATIVE + 1024u, 0);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    assert(volume.used_hfs_wrapper == 1 && volume.used_alternate_header == 1);
 
     make_wrapped_test_image();
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
@@ -214,89 +226,118 @@ int main(void) {
     put16(image + WRAPPER_EMBED_RELATIVE + 1024, 0); /* Corrupt embedded HFS+ header. */
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
 
+    make_test_image_with_alternate();
+    put16(image + 1024, 0); /* Damaged primary signature; alternate is at volume end. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
+    assert(volume.used_alternate_header == 1);
+    assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_OK);
+    assert(qboot_hfsplus_read_file(&volume, &file, 508, contents, sizeof(contents)) == QBOOT_HFS_OK);
+    assert(memcmp(contents, "MZBOOT!!", sizeof(contents)) == 0);
+
+    make_test_image_with_alternate();
+    put32(image + 1024 + 40, 0); /* Invalid primary block geometry; alternate remains valid. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
+    assert(volume.used_alternate_header == 1);
+
+    make_test_image_with_alternate();
+    put32(image + 1024 + 4, 0x2000); /* Dirty primary journal must not be bypassed. */
+    put32(image + 1024 + 12, 9);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_UNSUPPORTED);
+
+    make_test_image_with_alternate();
+    put16(image + 1024, 0);
+    put32(image + INNER_HFS_SIZE - 1024u + 40u, 1024u);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_INVALID);
+
+    make_test_image_with_alternate();
+    put16(image + 1024, 0);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE - 512u) == QBOOT_HFS_E_NOT_HFS);
+
     make_test_image();
     put16(image + 1024, 0);
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_NOT_HFS);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_NOT_HFS);
 
     make_test_image();
     put32(image + 11 * 512 + 26, 12); /* Overlaps the inline boot.efi extent. */
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     put32(image + 11 * 512 + 26, 15);
     put32(image + 11 * 512 + 30, 2); /* Runs past the volume's allocation blocks. */
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     put32(image + 4 * 512 + 20, 5); /* Declared leafRecords does not match actual count. */
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     put32(image + 6 * 512 + 4, 0); /* Second leaf must link back to node 1. */
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     put32(image + 4 * 512 + 28, 3); /* lastLeaf outside totalNodes */
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     image[5 * 512 + 9] = 0; /* A leaf node must have height 1. */
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     put32(image + 5 * 512 + 4, 1); /* First leaf's backward link must be zero. */
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     put32(image + 5 * 512, 1); /* The first leaf must point to the second leaf. */
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     put16(image + 1024, 0x4858);
     put16(image + 1026, 5);
     image[4 * 512 + 51] = 0xBC;
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
     assert(volume.is_hfsx == 1 && volume.catalog_case_sensitive == 1);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_NOT_FOUND);
 
     make_test_image();
     put16(image + 1024 + 2, 5);
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     put32(image + 1024 + 44, 128);
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     put32(image + 11 * 512 + 18, 20); /* Valid overflow entry for another file ID. */
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_UNSUPPORTED);
 
     make_test_image();
     put32(image + 1024 + 4, 0x2100); /* journaled and cleanly unmounted */
     put32(image + 1024 + 12, 9);
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
     assert(volume.is_journaled == 1 && volume.cleanly_unmounted == 1);
 
     make_test_image();
     put32(image + 1024 + 4, 0x2000); /* journaled but not cleanly unmounted */
     put32(image + 1024 + 12, 9);
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_UNSUPPORTED);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_UNSUPPORTED);
 
     make_test_image();
     put32(image + 1024 + 4, 0x4100); /* inconsistent volume */
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_UNSUPPORTED);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_UNSUPPORTED);
 
     make_test_image();
     put32(image + 1024 + 4, 0x2100);
     put32(image + 1024 + 12, 16); /* journal info block outside the volume */
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_INVALID);
 
     puts("PASS: HFS+ case-folded ASCII catalog lookup");
     puts("PASS: HFSX binary case-sensitive catalog lookup");
     puts("PASS: HFS wrapper MDB discovery and bounded embedded HFS+ volume offsets");
+    puts("PASS: alternate HFS volume header recovery with exact volume-size validation");
+    puts("PASS: dirty primary journal state cannot be bypassed by an alternate header");
     puts("PASS: malformed wrapper extents, alignment and embedded-volume rejection");
     puts("PASS: extents-overflow B-tree resolution for boot.efi data fork");
     puts("PASS: read-only multi-extent data-fork reads and invalid-volume rejection");

@@ -438,12 +438,69 @@ static int resolve_fork_overflow(const qboot_hfsplus_volume *v,
     return QBOOT_HFS_E_UNSUPPORTED;
 }
 
+static int hfs_header_identity_valid(const uint8_t *header) {
+    uint16_t signature = be16(header);
+    uint16_t version = be16(header + 2u);
+    return (signature == 0x482Bu && version == 4u) ||
+           (signature == 0x4858u && version == 5u);
+}
+
+static int hfs_header_geometry(const uint8_t *header,
+                               uint64_t available_length,
+                               int require_exact_length,
+                               uint64_t *volume_length_out) {
+    uint32_t block_size = be32(header + 40u);
+    uint32_t total_blocks = be32(header + 44u);
+    uint64_t volume_length;
+
+    if (block_size < 512u || block_size > 1024u * 1024u ||
+        (block_size & (block_size - 1u)) != 0u ||
+        !total_blocks ||
+        !mul_u64(block_size, total_blocks, &volume_length) ||
+        volume_length > available_length ||
+        (require_exact_length && volume_length != available_length))
+        return 0;
+    if (volume_length_out)
+        *volume_length_out = volume_length;
+    return 1;
+}
+
+/*
+ * The Alternate Volume Header is stored 1024 bytes before the end of the
+ * volume. It is only accepted when its geometry exactly covers the candidate
+ * volume extent; a partition's trailing padding is not guessed to be part of
+ * the filesystem.
+ */
+static int read_alternate_volume_header(
+    qboot_hfsplus_read_fn read,
+    void *context,
+    uint64_t volume_offset,
+    uint64_t available_length,
+    uint8_t alternate_header[512],
+    uint64_t *volume_length_out) {
+    uint64_t alternate_offset;
+    if (!read || !alternate_header || available_length < 1536u ||
+        !add_u64(volume_offset, available_length - 1024u,
+                 &alternate_offset))
+        return QBOOT_HFS_E_NOT_FOUND;
+    if (read(context, alternate_offset, alternate_header, 512u) != 0)
+        return QBOOT_HFS_E_IO;
+    if (!hfs_header_identity_valid(alternate_header))
+        return QBOOT_HFS_E_NOT_FOUND;
+    if (!hfs_header_geometry(alternate_header, available_length, 1,
+                             volume_length_out))
+        return QBOOT_HFS_E_INVALID;
+    return QBOOT_HFS_OK;
+}
+
 int qboot_hfsplus_open(qboot_hfsplus_volume *v,
                        qboot_hfsplus_read_fn read, void *context,
                        uint64_t partition_offset, uint64_t partition_length) {
     uint8_t header[512];
+    uint8_t alternate_header[512];
     uint8_t catalog_prefix[512];
     uint64_t header_offset, volume_length;
+    uint8_t used_alternate_header = 0;
     uint64_t volume_offset = partition_offset;
     uint64_t available_length = partition_length;
     uint64_t wrapper_allocation_start = 0;
@@ -537,22 +594,45 @@ int qboot_hfsplus_open(qboot_hfsplus_volume *v,
         used_wrapper = 1;
     }
 
-    if (signature != 0x482B && signature != 0x4858)
-        return QBOOT_HFS_E_NOT_HFS;
-    if ((signature == 0x482B && be16(header + 2) != 4) ||
-        (signature == 0x4858 && be16(header + 2) != 5))
-        return QBOOT_HFS_E_INVALID;
+    /*
+     * A recognizable but dirty/inconsistent primary header is authoritative:
+     * never use an older alternate header to bypass its journal safety flags.
+     */
+    signature = be16(header);
+    if (signature == 0x482Bu || signature == 0x4858u) {
+        uint32_t primary_attributes = be32(header + 4u);
+        if ((primary_attributes & 0x4800u) != 0u ||
+            ((primary_attributes & 0x2000u) != 0u &&
+             (primary_attributes & 0x0100u) == 0u))
+            return QBOOT_HFS_E_UNSUPPORTED;
+    }
 
-    block_size = be32(header + 40);
-    total_blocks = be32(header + 44);
-    if (block_size < 512 || block_size > 1024u * 1024u ||
-        (block_size & (block_size - 1u)) != 0 || !total_blocks ||
-        !mul_u64(block_size, total_blocks, &volume_length) ||
-        volume_length > available_length)
-        return QBOOT_HFS_E_INVALID;
+    if (!hfs_header_identity_valid(header) ||
+        !hfs_header_geometry(header, available_length, 0, &volume_length)) {
+        int primary_was_hfs = signature == 0x482Bu || signature == 0x4858u;
+        int alternate_result = read_alternate_volume_header(
+            read, context, volume_offset, available_length,
+            alternate_header, &volume_length);
+        if (alternate_result == QBOOT_HFS_OK) {
+            memcpy(header, alternate_header, sizeof(header));
+            used_alternate_header = 1;
+            signature = be16(header);
+        } else if (alternate_result == QBOOT_HFS_E_IO) {
+            return alternate_result;
+        } else if (primary_was_hfs || used_wrapper) {
+            return QBOOT_HFS_E_INVALID;
+        } else {
+            return QBOOT_HFS_E_NOT_HFS;
+        }
+    }
 
-    attributes = be32(header + 4);
-    journal_info_block = be32(header + 12);
+    if (used_wrapper && signature != 0x482Bu)
+        return QBOOT_HFS_E_INVALID;
+    signature = be16(header);
+    block_size = be32(header + 40u);
+    total_blocks = be32(header + 44u);
+    attributes = be32(header + 4u);
+    journal_info_block = be32(header + 12u);
 
     v->read = read;
     v->context = context;
@@ -563,6 +643,7 @@ int qboot_hfsplus_open(qboot_hfsplus_volume *v,
     v->total_allocation_blocks = total_blocks;
     v->is_hfsx = (uint8_t)(signature == 0x4858);
     v->used_hfs_wrapper = (uint8_t)used_wrapper;
+    v->used_alternate_header = used_alternate_header;
     v->wrapper_embed_start_block = wrapper_embed_start;
     v->wrapper_embed_block_count = wrapper_embed_count;
     v->wrapper_allocation_block_size = wrapper_block_size;
