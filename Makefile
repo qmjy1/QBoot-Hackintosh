@@ -32,6 +32,7 @@ uefi-build:
 
 uefi-test: uefi-build
 	@python3 tools/test_uefi_qemu.py
+	@python3 tools/test_uefi_ia32_qemu.py
 
 core-test:
 	@python3 tools/test_core.py

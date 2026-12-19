@@ -1184,10 +1184,19 @@ static int qemu_test_load_image_device_path(
     }
     qemu_debug_text("QBOOT_TEST_DEVICE_PATH_RESOLVED\\n");
 
+#if defined(__x86_64__)
     child_pe_result = qboot_pe_validate(
         QBOOT_TEST_CHILD_IMAGE,
         (size_t)QBOOT_TEST_CHILD_IMAGE_SIZE,
         QBOOT_PE_MACHINE_X64, &child_pe_info);
+#elif defined(__i386__)
+    child_pe_result = qboot_pe_validate(
+        QBOOT_TEST_CHILD_IMAGE,
+        (size_t)QBOOT_TEST_CHILD_IMAGE_SIZE,
+        QBOOT_PE_MACHINE_I386, &child_pe_info);
+#else
+    child_pe_result = QBOOT_PE_E_MACHINE;
+#endif
     if (child_pe_result != QBOOT_PE_OK) {
         qemu_debug_u32("QBOOT_TEST_CHILD_PE_STATUS=",
                        (u32)(-child_pe_result));
@@ -1213,10 +1222,19 @@ static int qemu_test_load_image_device_path(
         (void)free_pool(child_path);
         return 0;
     }
+#if defined(__x86_64__)
     if (qboot_pe_validate(
             QBOOT_TEST_CHILD_IMAGE,
             (size_t)QBOOT_TEST_CHILD_IMAGE_SIZE,
             QBOOT_PE_MACHINE_I386, &child_pe_info) != QBOOT_PE_E_MACHINE) {
+#elif defined(__i386__)
+    if (qboot_pe_validate(
+            QBOOT_TEST_CHILD_IMAGE,
+            (size_t)QBOOT_TEST_CHILD_IMAGE_SIZE,
+            QBOOT_PE_MACHINE_X64, &child_pe_info) != QBOOT_PE_E_MACHINE) {
+#else
+    if (1) {
+#endif
         qemu_debug_text("QBOOT_TEST_CHILD_PE_ARCH_GUARD_FAIL\\n");
         (void)free_pool(child_path);
         return 0;

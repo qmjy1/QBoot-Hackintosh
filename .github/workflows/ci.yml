@@ -20,7 +20,7 @@ jobs:
       - name: Install build and emulator tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes nasm qemu-system-x86 clang lld ovmf
+          sudo apt-get install --yes nasm qemu-system-x86 clang lld ovmf ovmf-ia32
       - name: Validate source layout
         run: make check
       - name: Test portable filesystem and partition core
