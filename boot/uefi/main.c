@@ -252,6 +252,10 @@ static u32 read_le32(const u8 *p) {
            ((u32)p[2] << 16) | ((u32)p[3] << 24);
 }
 
+static u64 read_le64(const u8 *p) {
+    return (u64)read_le32(p) | ((u64)read_le32(p + 4u) << 32);
+}
+
 static void write_le16(u8 *p, u16 value) {
     p[0] = (u8)value;
     p[1] = (u8)(value >> 8);
