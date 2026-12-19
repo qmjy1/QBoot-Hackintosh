@@ -238,23 +238,20 @@ int main(void) {
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
-    put32(image + 4 * 512 + 28, 2); /* lastLeaf outside totalNodes */
+    put32(image + 4 * 512 + 28, 3); /* lastLeaf outside totalNodes */
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     image[5 * 512 + 9] = 0; /* A leaf node must have height 1. */
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
-    assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     put32(image + 5 * 512 + 4, 1); /* First leaf's backward link must be zero. */
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
-    assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
-    put32(image + 5 * 512, 1); /* The declared last leaf must terminate the chain. */
-    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
-    assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
+    put32(image + 5 * 512, 1); /* The first leaf must point to the second leaf. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     put16(image + 1024, 0x4858);
