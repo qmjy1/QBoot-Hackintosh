@@ -81,6 +81,10 @@ static int append_partition(qboot_partition_table *table,
         if (ranges_overlap(partition->first_lba, partition->last_lba,
                            table->entries[i].first_lba, table->entries[i].last_lba))
             return QBOOT_PART_E_INVALID;
+        if (partition->scheme == QBOOT_PART_SCHEME_GPT &&
+            table->entries[i].scheme == QBOOT_PART_SCHEME_GPT &&
+            memcmp(partition->unique_guid, table->entries[i].unique_guid, 16) == 0)
+            return QBOOT_PART_E_INVALID;
     }
     if (table->count >= QBOOT_PARTITION_MAX_ENTRIES)
         return QBOOT_PART_E_CAPACITY;
@@ -131,6 +135,14 @@ static int scan_gpt_at(const qboot_partition_disk *disk,
     crc = crc32_update(0xFFFFFFFFu, header, header_size) ^ 0xFFFFFFFFu;
     if (crc != saved_header_crc)
         return QBOOT_PART_E_INVALID;
+    {
+        int disk_guid_zero = 1;
+        for (i = 0; i < 16; ++i)
+            if (header[56 + i] != 0)
+                disk_guid_zero = 0;
+        if (disk_guid_zero)
+            return QBOOT_PART_E_INVALID;
+    }
 
     current_lba = le64(header + 24);
     backup_lba = le64(header + 32);

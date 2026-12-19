@@ -52,6 +52,7 @@ static void make_gpt(void) {
     memcpy(header, "EFI PART", 8);
     put32(header + 8, 0x00010000);
     put32(header + 12, 92);
+    header[56] = 0x11; /* Nonzero GPT disk GUID. */
     put64(header + 24, 1);
     put64(header + 32, 127);
     put64(header + 40, 34);
@@ -73,6 +74,7 @@ static void make_backup_gpt(void) {
     memcpy(header, "EFI PART", 8);
     put32(header + 8, 0x00010000);
     put32(header + 12, 92);
+    header[56] = 0x11; /* Same disk GUID as the primary copy. */
     put64(header + 24, 127);
     put64(header + 32, 1);
     put64(header + 40, 34);
@@ -81,6 +83,13 @@ static void make_backup_gpt(void) {
     put32(header + 80, 4);
     put32(header + 84, 128);
     put32(header + 88, crc32(disk_image + 126u * 512u, 4u * 128u));
+    put32(header + 16, crc32(header, 92));
+}
+static void refresh_gpt_checksums(void) {
+    uint8_t *header = disk_image + 512;
+    uint8_t *entries = disk_image + 1024;
+    put32(header + 88, crc32(entries, 4u * 128u));
+    put32(header + 16, 0);
     put32(header + 16, crc32(header, 92));
 }
 static void make_mbr(void) {
@@ -132,6 +141,22 @@ int main(void) {
     assert(qboot_partition_is_apple_hfs(&table.entries[0]));
 
     make_gpt();
+    memcpy(disk_image + 1024 + 128, disk_image + 1024, 16);
+    disk_image[1024 + 128 + 16] = 0x55; /* New, nonzero unique GUID. */
+    put64(disk_image + 1024 + 128 + 32, 85);
+    put64(disk_image + 1024 + 128 + 40, 94); /* Overlaps entry zero. */
+    refresh_gpt_checksums();
+    assert(qboot_partition_scan(&disk, &table) == QBOOT_PART_E_INVALID);
+
+    make_gpt();
+    memcpy(disk_image + 1024 + 128, disk_image + 1024, 16);
+    memcpy(disk_image + 1024 + 128 + 16, disk_image + 1024 + 16, 16);
+    put64(disk_image + 1024 + 128 + 32, 91);
+    put64(disk_image + 1024 + 128 + 40, 94); /* Non-overlapping but duplicate unique GUID. */
+    refresh_gpt_checksums();
+    assert(qboot_partition_scan(&disk, &table) == QBOOT_PART_E_INVALID);
+
+    make_gpt();
     disk_image[1024 + 10] ^= 0x01;
     assert(qboot_partition_scan(&disk, &table) == QBOOT_PART_E_INVALID);
 
@@ -143,6 +168,15 @@ int main(void) {
     assert(qboot_partition_is_apple_hfs(&table.entries[0]));
 
     make_extended_mbr();
+    {
+        uint8_t *ebr2 = disk_image + 32u * 512u;
+        ebr2[462 + 4] = 0x0F;
+        put32(ebr2 + 462 + 8, 16); /* Back-edge to the current EBR. */
+        put32(ebr2 + 462 + 12, 16);
+        assert(qboot_partition_scan(&disk, &table) == QBOOT_PART_E_INVALID);
+    }
+
+    make_extended_mbr();
     assert(qboot_partition_scan(&disk, &table) == QBOOT_PART_OK);
     assert(table.scheme == QBOOT_PART_SCHEME_MBR && table.count == 2);
     assert(table.entries[0].first_lba == 17 && table.entries[0].last_lba == 24);
@@ -150,15 +184,22 @@ int main(void) {
     assert(qboot_partition_is_apple_hfs(&table.entries[0]));
 
     make_mbr();
+    put32(disk_image + 446 + 8, 4);
+    put32(disk_image + 446 + 12, 4);
+    disk.logical_block_size = 4096;
+    assert(qboot_partition_scan(&disk, &table) == QBOOT_PART_OK);
+    assert(table.entries[0].first_lba == 4 && table.entries[0].last_lba == 7);
+
+    make_mbr();
     put32(disk_image + 446 + 8, 120);
     put32(disk_image + 446 + 12, 16);
-    disk.logical_block_size = 4096;
     assert(qboot_partition_scan(&disk, &table) == QBOOT_PART_E_INVALID);
     disk.logical_block_size = 512;
 
     puts("PASS: primary GPT CRC validation and backup-header recovery");
     puts("PASS: Apple_HFS GPT GUID and legacy MBR 0xAF detection");
     puts("PASS: extended MBR EBR-chain logical partition discovery");
-    puts("PASS: corrupt GPT entry-array and out-of-range 4Kn MBR rejection");
+    puts("PASS: corrupt GPT entry arrays, overlapping partitions and duplicate GUID rejection");
+    puts("PASS: EBR cycle rejection and valid/out-of-range 4Kn MBR bounds");
     return 0;
 }
