@@ -383,7 +383,7 @@ static int discover_memory_map(EFI_SYSTEM_TABLE *st) {
         print(st, L"QBOOT_STAGE=MEMORY_MAP_NO_CONVENTIONAL_MEMORY\r\n");
         return 0;
     }
-    print(st, L"UEFI memory map descriptors: 
+    print(st, L"UEFI memory map descriptors: ");
     print_u32(st, (u32)descriptor_count);
     print(st, L", conventional memory: ");
     print_u64(st, conventional_pages / 256u);
