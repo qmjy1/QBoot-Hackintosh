@@ -384,7 +384,7 @@ int qboot_hfsplus_open(qboot_hfsplus_volume *v,
                        uint64_t partition_offset, uint64_t partition_length) {
     uint8_t header[512];
     uint8_t catalog_prefix[512];
-    uint64_t header_offset, volume_length, required_size;
+    uint64_t header_offset, volume_length;
     uint64_t volume_offset = partition_offset;
     uint64_t available_length = partition_length;
     uint64_t wrapper_allocation_start = 0;
