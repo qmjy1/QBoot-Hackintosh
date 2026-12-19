@@ -50,7 +50,7 @@
 
 **Current limitation:** HFS+ tests use generated fixtures, not genuine Apple volumes. The UEFI app's LoadImage source is an in-memory buffer with a null device path; Apple boot.efi may need additional device-path and platform state. No 10.4–10.9 release has been handed off or booted by QBoot.
 
-**Exit criteria:** each supported release must have a reproducible test record on stated Intel Mac/PC hardware, including successful discovery, loader validation, EFI handoff and a defined OS boot milestone. A parser test or successful LoadImage call alone is insufficient.
+**Exit criteria:** each supported release must have a reproducible test record on stated hardware, including successful discovery, loader validation, EFI handoff and a defined OS boot milestone. A parser test or successful LoadImage call alone is insufficient.
 
 ## Phase 3 — Later Intel macOS
 
@@ -73,7 +73,11 @@
 - [ ] Reject conflicting component sets before loading; never silently choose one based on file order.
 - [ ] Provide manifests and official acquisition instructions for components that cannot legally be redistributed.
 - [ ] Display the matched profile, selected component versions and match/conflict reasons.
-- [ ] Add automated tests for exact matches, board revisions, ambiguous matches, dependency failures, duplicate providers, device ownership collisions and generic fallback.
+- [ ] Design a unified boot diagnostic system with stable error IDs and stage-by-stage failure reports.
+- [ ] Explain the exact failed stage, operation, observed evidence, cause confidence and safe next steps for every boot failure.
+- [ ] Distinguish confirmed causes from probable or unknown causes; never invent a diagnosis.
+- [ ] Preserve diagnostics across fallback attempts and provide text/serial fallback if the graphical UI fails.
+- [ ] Add automated tests for exact matches, board revisions, ambiguous matches, dependency failures, duplicate providers, device ownership collisions, generic fallback and injected failures at every boot stage.
 - [ ] Maintain per-profile hardware, firmware, macOS-version and test-evidence records.
 - [ ] Finalize independent configuration format.
 - [ ] Deliver a refined graphical UI and text fallback.
@@ -81,7 +85,7 @@
 - [ ] Add configuration validation and backup/restore.
 - [ ] Complete security review, documentation and release engineering.
 
-See [Hardware Profile Database](HARDWARE-PROFILES.md) and [Boot Component Catalog](COMPONENT-CATALOG.md) for the profile and component-resolution design.
+See [Hardware Profile Database](HARDWARE-PROFILES.md), [Boot Component Catalog](COMPONENT-CATALOG.md) and [Boot Diagnostics](BOOT-DIAGNOSTICS.md).
 
 ## Out of scope
 

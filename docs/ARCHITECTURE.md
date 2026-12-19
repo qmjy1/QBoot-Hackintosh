@@ -67,6 +67,10 @@ Finding an HFS+ volume, finding boot.efi, validating its PE/COFF image, firmware
 
 These terms must not be conflated.
 
+## Boot diagnostics
+
+Every boot operation must report a structured stage and operation result. Failures identify the exact stage, affected boot entry/device/file/profile/component, raw firmware or internal status, observed evidence, cause confidence and safe next steps. The diagnostic system distinguishes confirmed, probable and unknown causes; it never turns an unobserved post-handoff OS failure into a fabricated QBoot diagnosis. A mandatory component or known conflict stops the launch before handoff. Diagnostics are bounded, versioned, privacy-conscious and available through graphical, text or serial fallback where supported. See [BOOT-DIAGNOSTICS.md](BOOT-DIAGNOSTICS.md).
+
 ## Hardware profiles and component resolution
 
 QBoot uses one centralized component catalog and a versioned hardware-profile database. The catalog stores each component once; profiles reference component IDs and compatible versions instead of carrying duplicate files for every motherboard. A profile can describe the SMBIOS policy, ACPI changes, device properties, boot arguments and driver/component requirements for a specific system or board revision.

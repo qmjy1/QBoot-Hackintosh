@@ -57,6 +57,10 @@ Do not write these prototypes to a real disk or overwrite an existing boot secto
 
 The current implementation advances Phase 1 and Phase 2 but **does not complete either phase**. See docs/ROADMAP.md, docs/PHASE2-BOOT-MATRIX.md, docs/HARDWARE-PROFILES.md and docs/COMPONENT-CATALOG.md for remaining acceptance requirements and the hardware/component database design.
 
+## Failure reporting
+
+QBoot must never show only a generic boot-failed message. Every observed failure identifies where it happened, what operation failed, the affected boot entry and device/file/component, the raw status when available, whether the cause is confirmed/probable/unknown, and safe next steps. If control has already been handed to an OS loader and QBoot cannot observe the later failure, QBoot must say so rather than guess. See [docs/BOOT-DIAGNOSTICS.md](docs/BOOT-DIAGNOSTICS.md).
+
 ## Compatibility principles
 
 - QBoot's own CPU requirements are not the same as the selected OS's kernel requirements. An 8086-compatible Stage 1 does not mean that an 8086 can run macOS.

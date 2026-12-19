@@ -1,0 +1,101 @@
+# Boot Diagnostics and Failure Reporting
+
+## Product requirement
+
+A failed boot must never be presented only as "Boot failed" or an unexplained hexadecimal status. QBoot must tell the user where the failure occurred, what failed, why it failed, what was affected, and what safe action is available.
+
+The system must distinguish a confirmed root cause from a probable explanation or an unknown cause. It must never invent certainty from a generic firmware error.
+
+## Required diagnostic record
+
+Every failure should create a structured record with:
+
+- Stable QBoot diagnostic ID and severity.
+- Stage, operation and sequence number.
+- Selected boot entry, firmware mode and architecture.
+- Relevant disk/partition/device identifiers, avoiding secrets and unnecessary serial numbers.
+- Profile ID/revision and component IDs/versions involved.
+- Raw firmware/EFI status or internal error code, if available.
+- Human-readable summary, detailed explanation and observed evidence.
+- Cause classification: confirmed, probable, unknown or unsupported.
+- Safe recommended next steps.
+- Whether retry, another boot entry or generic fallback is safe.
+
+Records must be bounded, versioned and exportable. Never log passwords, private keys or user file contents. Do not write logs to the boot disk unless the user explicitly chooses an export destination; use memory/serial/debug output by default where available.
+
+## Diagnostic stages
+
+Cover at least:
+
+1. Firmware entry and boot-device discovery.
+2. CPU and firmware capability checks.
+3. Memory-map discovery and allocation.
+4. Disk/controller discovery and block I/O.
+5. Partition table parsing and validation.
+6. Filesystem and volume discovery.
+7. OS loader discovery and file reading.
+8. Loader image validation and architecture compatibility.
+9. Hardware profile matching and component resolution.
+10. Driver/component loading and device ownership.
+11. ACPI/SMBIOS/device-property preparation.
+12. EFI LoadImage/StartImage or BIOS chainload handoff.
+13. OS boot milestones, when observable.
+
+If QBoot loses control after handoff and cannot observe the OS failure, it must say: "QBoot handed off control; the subsequent failure was not observable by QBoot." Do not claim a root cause without OS evidence or a captured log.
+
+## Error taxonomy and examples
+
+Each error must have a stable code, such as `QBD-<STAGE>-<NNNN>`, and documented remediation.
+
+- **Firmware / boot device:** no bootable device exposed; UEFI Block I/O unavailable; unsupported firmware architecture.
+- **CPU:** required instruction feature missing; CPU architecture incompatible with the selected loader/kernel. Explain that QBoot may run while the chosen macOS release cannot run on that CPU.
+- **Memory:** E820/GetMemoryMap unavailable, malformed map or allocation failure; identify the failed operation and retry safety.
+- **Partition:** invalid GPT signature, header CRC mismatch, partition-array CRC mismatch, unsupported extended/logical MBR layout, or partition bounds outside the device.
+- **Filesystem:** unsupported filesystem, invalid HFS+ volume header, catalog B-tree corruption, unsupported extents-overflow requirement, or read failure at a known offset.
+- **Loader:** boot.efi not found, truncated file, unsupported PE/COFF machine type, invalid image, or EFI LoadImage/StartImage error. Include the raw EFI status and operation.
+- **Profile:** no verified profile, ambiguous board revision, mandatory hardware ID mismatch, or unsupported schema.
+- **Component:** missing dependency, hash mismatch, unsupported version, license/source unavailable, duplicate exclusive provider, device ownership collision, ACPI patch collision, or incompatible architecture/OS.
+- **Handoff:** invalid BIOS VBR signature, disk read error, EFI child image rejected, or child loader returned control unexpectedly.
+
+## User-facing presentation
+
+The first screen must be concise and actionable. The detail view provides evidence and raw status. Example (illustrative only; runtime values must come from actual evidence):
+
+**Unable to start: macOS installer**
+
+- **Failed at:** UEFI loader handoff → LoadImage
+- **Affected item:** `/System/Library/CoreServices/boot.efi` on the selected HFS+ volume
+- **Observed result:** firmware rejected the image; EFI status: `<raw status>`
+- **Cause:** not confirmed. The image may require a device path or firmware context that this QBoot build does not yet provide.
+- **What still works:** QBoot menu and disk discovery completed.
+- **Next step:** try another detected boot entry or export diagnostics. Do not alter the disk automatically.
+
+Provide three levels:
+- **Short:** plain-language failure location and next action.
+- **Detailed:** exact stage, operation, identifiers, cause confidence and remediation.
+- **Technical:** raw status codes, offsets, device paths and bounded trace.
+
+Support localization while preserving stable diagnostic IDs and raw codes. Avoid unexplained acronyms in the short view.
+
+## Safe recovery behavior
+
+- Never silently skip a mandatory component or continue with a known-conflicting configuration.
+- Continue after an optional component failure only when the profile explicitly marks it optional and the remaining configuration is validated.
+- If the selected profile is ambiguous, stop automatic matching and offer manual selection or generic fallback.
+- Do not automatically modify partitions, boot sectors, NVRAM or installed OS files to "repair" a failure.
+- Offer retry only when the failure is plausibly transient and retry is safe.
+- Preserve the original failure record when a fallback attempt is made; record fallback as a separate attempt.
+
+## Acceptance tests
+
+Inject representative failures at every stage and verify:
+- Correct stage and operation are reported.
+- Stable diagnostic code and raw status are retained.
+- Confirmed vs probable vs unknown cause is represented honestly.
+- The affected boot entry and remaining usable paths are stated correctly.
+- Recommended actions are safe and relevant.
+- No secret data is logged.
+- Optional failures continue only when explicitly permitted.
+- Mandatory failures and component conflicts stop before handoff.
+- Diagnostics remain available when the graphical UI cannot initialize, using text/serial fallback where supported.
+- Localized text maps to the same stable diagnostic IDs.
