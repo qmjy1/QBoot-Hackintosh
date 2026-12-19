@@ -7,7 +7,7 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 | Target | Intended role | Current evidence | Status |
 |---|---|---|---|
 | Legacy BIOS, 16-bit entry | Stage 1 and Stage 2 | 512-byte MBR boot sector, Stage 2 and MBR VBR chainload in QEMU | Emulator only |
-| 8086/286 | Earliest CPU path | Stage 1 and Stage 2's basic menu/INT 12h fallback path are intended to use 8086-compatible instructions; MBR/EDD disk scanning and chainloading are gated to 386+ | Source review/guard only; no period hardware test |
+| 8086/286 | Earliest CPU path | CI source guards check Stage 1 and Stage 2 pre-386 startup/detection/menu/INT 12h fallback paths; MBR/EDD scanning and E820 are gated to 386+ | Source guards only; no period hardware test |
 | 386/486 | Stage 2 and EDD path | The guarded 386+ path enables E820 and MBR/EDD scanning; QEMU 486-mode BIOS smoke passes, but no 386/486 physical system has been tested | Physical hardware unverified |
 | x86_64 PC, BIOS | Legacy boot-manager target | QEMU selects and chainloads the second logical partition; cycle, out-of-container EBR link, invalid EBR signature and invalid VBR signature are rejected safely | Emulator only |
 | UEFI IA32 | 32-bit EFI app | IA32 OVMF executes the IA32 QBoot test application, reads a non-empty UEFI memory map, and exercises the production GPT/MBR Device Path builder, IA32 PE validator, LoadImage/StartImage child and keyboard menu quit path | Generic IA32 OVMF tested; physical firmware unverified |

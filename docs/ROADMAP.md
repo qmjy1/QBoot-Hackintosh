@@ -7,6 +7,7 @@
 - [x] Define the Legacy BIOS Stage 1 execution contract.
 - [x] Implement a 512-byte Stage 1 using 8086-compatible instructions.
 - [x] Add a CI source guard against known post-8086 registers and instructions in BIOS Stage 1.
+- [x] Add a CI source guard ensuring Stage 2's pre-386 startup, detection, menu, INT 12h fallback and early-return paths branch before 386+ instructions.
 - [x] Load a second stage via EDD with a floppy CHS fallback.
 - [x] Add guarded pre-386/386+ and CPUID/long-mode checks.
 - [x] Collect BIOS E820 memory entries with an INT 12h fallback.
@@ -32,7 +33,7 @@
 - [ ] Test CPU fallback behavior on physical pre-386, 386, 486 and modern systems.
 - [ ] Perform memory-map, error-path, malformed-media and security testing on supported firmware.
 
-**Current evidence:** GitHub Actions Run #100 passes synthetic HFS+/HFSX, multi-leaf Catalog/Extents B-tree, HFS-wrapper and Alternate Volume Header recovery tests, plus a 1,024-case deterministic HFS+ metadata mutation sweep under ASan/UBSan; partition/PE tests; BIOS Stage 1/Stage 2 boot; a CI guard for the Stage 1 8086-compatible instruction subset; QEMU 486-mode BIOS smoke; and five BIOS EBR/VBR chainload scenarios. It also passes IA32 and x86_64 EFI builds, x86_64 OVMF runtime validation, and a separate 32-bit OVMF runtime validation of the IA32 application. Both firmware architectures exercise GetMemoryMap (non-empty descriptor map and conventional-memory total), the production GPT/MBR Device Path builder, architecture-matched PE validator, LocateDevicePath, memory-buffer LoadImage, Loaded Image context, StartImage, and the no-entry menu's keyboard quit path. BIOS QEMU coverage includes valid two-EBR chainloading, EBR cycle detection, out-of-container links, invalid EBR signatures and invalid VBR rejection. No physical IA32 firmware, physical legacy BIOS, physical Intel Mac firmware, genuine Apple HFS volume or macOS boot is certified.
+**Current evidence:** GitHub Actions Run #109 passes synthetic HFS+/HFSX, multi-leaf Catalog/Extents B-tree, HFS-wrapper and Alternate Volume Header recovery tests, plus a 1,024-case deterministic HFS+ metadata mutation sweep under ASan/UBSan; partition/PE tests; BIOS Stage 1/Stage 2 boot; CI guards for the Stage 1 8086-compatible subset and Stage 2 pre-386 execution paths; QEMU 486-mode BIOS smoke; and five BIOS EBR/VBR chainload scenarios. It also passes IA32 and x86_64 EFI builds, x86_64 OVMF runtime validation, and a separate 32-bit OVMF runtime validation of the IA32 application. Both firmware architectures exercise GetMemoryMap (non-empty descriptor map and conventional-memory total), the production GPT/MBR Device Path builder, architecture-matched PE validator, LocateDevicePath, memory-buffer LoadImage, Loaded Image context, StartImage, and the no-entry menu's keyboard quit path. BIOS QEMU coverage includes valid two-EBR chainloading, EBR cycle detection, out-of-container links, invalid EBR signatures and invalid VBR rejection. No physical IA32 firmware, physical legacy BIOS, physical Intel Mac firmware, genuine Apple HFS volume or macOS boot is certified.
 
 **Exit criteria:** documented physical or firmware-emulator boot to the menu on each claimed BIOS/UEFI target, safe failure paths, and a reviewed handoff contract with reproducible test evidence.
 
