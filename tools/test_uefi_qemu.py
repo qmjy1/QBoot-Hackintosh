@@ -76,7 +76,7 @@ def main() -> int:
             current_debug = ""
         if not menu_key_sent and "QBOOT_UEFI_MENU_RENDERED" in current_debug:
             if process.stdin is not None:
-                process.stdin.write("sendkey q\\n")
+                process.stdin.write("sendkey q\n")
                 process.stdin.flush()
                 menu_key_sent = True
         time.sleep(0.05)
@@ -122,7 +122,6 @@ def main() -> int:
     )
     missing = [marker for marker in required_markers if marker not in debug_output]
     if return_code != 33 or missing:
-        output = result.stdout.decode("utf-8", errors="replace") if result.stdout else ""
         print(f"FAIL: OVMF test exited with {return_code}")
         if missing:
             print("Missing markers: " + ", ".join(missing))
