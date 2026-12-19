@@ -129,7 +129,14 @@ int main(void) {
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
     assert(volume.allocation_block_size == 512);
     assert(volume.catalog_node_size == 512);
-    assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_OK);
+    {
+        int find_result = qboot_hfsplus_find_macos_boot_efi(&volume, &file);
+        fprintf(stderr, "DEBUG find=%d ext_tree=%u ext_nodes=%u ext_leaf=%u ext_fork_blocks=%u/%u\n",
+                find_result, volume.extents_tree_available,
+                volume.extents_total_nodes, volume.extents_first_leaf,
+                volume.extents_fork.extent_count, volume.extents_fork.total_blocks);
+        assert(find_result == QBOOT_HFS_OK);
+    }
     assert(file.file_id == 19 && file.data_fork.extent_count == 2);
     assert(file.data_fork.logical_size == 516);
     assert(qboot_hfsplus_read_file(&volume, &file, 508, contents, sizeof(contents)) == QBOOT_HFS_OK);
