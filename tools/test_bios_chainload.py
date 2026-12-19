@@ -76,7 +76,7 @@ def main() -> int:
     disk[primary_entry + 5:primary_entry + 8] = bytes((0xFE, 0xFF, 0xFF))
     disk[primary_entry + 8:primary_entry + 12] = (256).to_bytes(4, "little")
     disk[primary_entry + 12:primary_entry + 16] = (1024).to_bytes(4, "little")
-    disk[510:512] = b"\\x55\\xAA"
+    disk[510:512] = b"\x55\xAA"
 
     ebr1_offset = 16 * SECTOR
     ebr1 = ebr1_offset + 446
@@ -87,14 +87,14 @@ def main() -> int:
     disk[link1 + 4] = 0x0F
     disk[link1 + 8:link1 + 12] = (16).to_bytes(4, "little")
     disk[link1 + 12:link1 + 16] = (80).to_bytes(4, "little")
-    disk[ebr1_offset + 510:ebr1_offset + 512] = b"\\x55\\xAA"
+    disk[ebr1_offset + 510:ebr1_offset + 512] = b"\x55\xAA"
 
     ebr2_offset = 32 * SECTOR
     ebr2 = ebr2_offset + 446
     disk[ebr2 + 4] = 0xAF
     disk[ebr2 + 8:ebr2 + 12] = (1).to_bytes(4, "little")
     disk[ebr2 + 12:ebr2 + 16] = (10).to_bytes(4, "little")
-    disk[ebr2_offset + 510:ebr2_offset + 512] = b"\\x55\\xAA"
+    disk[ebr2_offset + 510:ebr2_offset + 512] = b"\x55\xAA"
 
     vbr_offset = 33 * SECTOR
     disk[vbr_offset:vbr_offset + SECTOR] = partition_vbr
