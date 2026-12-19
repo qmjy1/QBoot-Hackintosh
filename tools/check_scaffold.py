@@ -59,4 +59,32 @@ if violations:
         print(f"  - matched {pattern}")
     sys.exit(1)
 print("PASS: BIOS Stage 1 source stays within the 8086-compatible register/instruction subset")
+
+stage2_source = (ROOT / "boot/bios/stage2.asm").read_text(encoding="utf-8").lower()
+detect_cpu = stage2_source.split("detect_cpu:", 1)[1].split("; eflags.id must toggle", 1)[0]
+collect_memory = stage2_source.split("collect_memory:", 1)[1].split("scan_disk:", 1)[0]
+scan_disk = stage2_source.split("scan_disk:", 1)[1].split(".done:", 1)[0]
+menu_input = stage2_source.split("wait_key:", 1)[1].split("select_partition:", 1)[0]
+post386_pattern = r"\b(?:eax|ebx|ecx|edx|esi|edi|ebp|esp|eip)\b|\b(?:movzx|movsx|pushad|popad|pushfd|popfd|cpuid|invlpg|rdmsr|wrmsr)\b"
+
+if "jne .pre386" not in detect_cpu or "pushfd" in detect_cpu:
+    print("FAIL: Stage 2 must branch to the pre-386 path before EFLAGS/CPUID instructions")
+    sys.exit(1)
+if re.search(post386_pattern, detect_cpu):
+    print("FAIL: Stage 2 pre-386 CPU detection prefix contains a post-386 instruction")
+    sys.exit(1)
+if not re.search(r"cmp byte \[cpu_386_flag\], 1\s+ jne \.fallback", collect_memory):
+    print("FAIL: Stage 2 must gate E820/32-bit memory-map code behind the 386 check")
+    sys.exit(1)
+if re.search(post386_pattern, collect_memory.split(".fallback:", 1)[1]):
+    print("FAIL: Stage 2 INT 12h fallback path contains a post-386 instruction")
+    sys.exit(1)
+if not re.search(r"cmp byte \[cpu_386_flag\], 1\s+ jne \.done", scan_disk):
+    print("FAIL: Stage 2 must gate MBR/EDD scanning behind the 386 check")
+    sys.exit(1)
+if re.search(post386_pattern, menu_input):
+    print("FAIL: Stage 2 menu input path contains a post-386 instruction")
+    sys.exit(1)
+print("PASS: Stage 2 pre-386 menu/INT 12h paths are guarded from 386+ instructions")
+
 print(f"PASS: {len(REQUIRED)} required project files present")
