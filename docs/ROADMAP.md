@@ -64,11 +64,21 @@
 
 ## Phase 4 — Independent product
 
+- [ ] Define a versioned hardware-profile schema and searchable profile index.
+- [ ] Maintain a profile record for every contributed motherboard/system model and each materially different board revision.
+- [ ] Record DMI/SMBIOS system and baseboard identity, BIOS/UEFI version, CPU identity, PCI subsystem IDs and relevant ACPI identifiers per profile.
+- [ ] Bundle QBoot-owned, legally redistributable profile configuration and matching fragments; use manifests and hashes for third-party components that cannot be redistributed.
+- [ ] Implement deterministic exact-match ranking, ambiguity handling and a conservative generic fallback.
+- [ ] Display the matched profile, identifiers and confidence/reasoning to the user; never silently apply an ambiguous or unverified profile.
+- [ ] Add automated tests for exact matches, board revisions, conflicting identifiers and generic fallback.
+- [ ] Maintain per-profile hardware, firmware, macOS-version and test-evidence records.
 - [ ] Finalize independent configuration format.
 - [ ] Deliver a refined graphical UI and text fallback.
 - [ ] Add full boot-entry discovery and diagnostics.
 - [ ] Add configuration validation and backup/restore.
 - [ ] Complete security review, documentation and release engineering.
+
+See [Hardware Profile Database](HARDWARE-PROFILES.md) for the profile schema requirements, matching policy, repository layout and licensing rules.
 
 ## Out of scope
 

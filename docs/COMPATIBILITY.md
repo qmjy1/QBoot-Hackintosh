@@ -47,6 +47,19 @@ The BIOS Stage 2 occupies LBA 1-8. This layout is for legacy MBR disks only; LBA
 
 No OS X release in this matrix is currently claimed to boot. The UEFI LoadImage/StartImage path has not been run on real Intel Mac firmware. The x86_64 application entry and Block I/O path are exercised separately under OVMF/QEMU. Its current source buffer is passed with a null device path, which may be insufficient for Apple boot.efi.
 
+## Hardware profile coverage
+
+A separate hardware-profile record is planned for each contributed motherboard/system model and each materially different board revision. The database is not yet implemented and no motherboard-specific profile should be considered available until it has a record with exact identifiers and reproducible test evidence. See [HARDWARE-PROFILES.md](HARDWARE-PROFILES.md).
+
+| Profile field | Required record |
+|---|---|
+| System identity | DMI/SMBIOS manufacturer, product and version |
+| Board identity | Baseboard manufacturer, product and revision |
+| Firmware | BIOS/UEFI vendor, version, date and boot mode |
+| Platform IDs | CPU identity, PCI vendor/device/subsystem IDs and relevant ACPI IDs |
+| Tested combinations | macOS release/build, QBoot commit, hardware and test outcome |
+| Profile state | Unverified, experimental or verified, with limitations |
+
 ## Required evidence for each compatibility claim
 
 - QBoot commit and artifact hash.

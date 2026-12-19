@@ -66,3 +66,8 @@ Finding an HFS+ volume, finding boot.efi, validating its PE/COFF image, firmware
 - **Working:** the OS reached a documented usable state on stated hardware.
 
 These terms must not be conflated.
+
+
+## Hardware profile database
+
+QBoot will maintain a versioned database of hardware profiles rather than shipping a separate executable for every motherboard. Profiles identify exact system models, baseboards and materially different board revisions using DMI/SMBIOS, BIOS/UEFI metadata, CPU identity, PCI vendor/device/subsystem IDs and relevant ACPI identifiers. A deterministic matcher selects a verified profile only when its mandatory identifiers match; ambiguous or unknown systems fall back to a conservative generic configuration and report the match reason. Profiles may describe SMBIOS policy, ACPI patches, device properties, boot arguments and driver manifests. Profile data is declarative and validated; matching must not run arbitrary scripts or modify disks/NVRAM. QBoot bundles only components it is legally permitted to redistribute. See [HARDWARE-PROFILES.md](HARDWARE-PROFILES.md).

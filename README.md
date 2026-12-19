@@ -53,16 +53,16 @@ Do not write these prototypes to a real disk or overwrite an existing boot secto
 1. **Phase 1 — Foundation:** reliable BIOS/UEFI entry, CPU and memory discovery, boot selection and tested handoff.
 2. **Phase 2 — Classic Intel OS X:** validate Intel Mac OS X 10.4–10.9 discovery and release-specific EFI handoff.
 3. **Phase 3 — Later macOS:** later Intel macOS, APFS, ACPI, SMBIOS, NVRAM and extension-loading integration.
-4. **Phase 4 — Independent product:** refined graphical UI, independent configuration, diagnostics, security review and release engineering.
+4. **Phase 4 — Independent product:** refined graphical UI, independent configuration, a versioned per-system/per-motherboard hardware profile database, automatic profile matching, diagnostics, security review and release engineering.
 
-The current implementation advances Phase 1 and Phase 2 but **does not complete either phase**. See docs/ROADMAP.md and docs/PHASE2-BOOT-MATRIX.md for remaining acceptance requirements.
+The current implementation advances Phase 1 and Phase 2 but **does not complete either phase**. See docs/ROADMAP.md, docs/PHASE2-BOOT-MATRIX.md and docs/HARDWARE-PROFILES.md for remaining acceptance requirements and the hardware-profile database design.
 
 ## Compatibility principles
 
 - QBoot's own CPU requirements are not the same as the selected OS's kernel requirements. An 8086-compatible Stage 1 does not mean that an 8086 can run macOS.
 - CPUID, protected mode, long mode and later instruction features must never be assumed before detection.
 - Graphics are optional; text mode remains the fallback.
-- Compatibility claims require reproducible evidence for a specific CPU, firmware, Mac model and OS release.
+- Compatibility claims require reproducible evidence for a specific CPU, firmware, Mac model or motherboard revision, and OS release. QBoot will maintain a versioned hardware-profile record for each contributed board/model and materially different revision.
 - No existing bootloader, partition or firmware variable is overwritten without explicit consent.
 - Apple Silicon and PowerPC are outside this x86 implementation.
 
