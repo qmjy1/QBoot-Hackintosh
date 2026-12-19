@@ -79,16 +79,19 @@ int main(void) {
     assert(info.optional_magic == 0x020Bu && info.subsystem == 10u);
     assert(qboot_pe_validate(
         image, length, QBOOT_PE_MACHINE_I386, &info) == QBOOT_PE_E_MACHINE);
+    assert(info.failure_stage == QBOOT_PE_STAGE_COFF_HEADER);
 
     length = make_pe(QBOOT_PE_MACHINE_X64);
     put16(image + 0x80u + 4u + 20u + 68u, 11u);
     assert(qboot_pe_validate(
         image, length, QBOOT_PE_MACHINE_X64, &info) == QBOOT_PE_E_SUBSYSTEM);
+    assert(info.failure_stage == QBOOT_PE_STAGE_IMAGE_GEOMETRY);
 
     length = make_pe(QBOOT_PE_MACHINE_X64);
     put32(image + 0x3Cu, 0xFFFFFFF0u);
     assert(qboot_pe_validate(
         image, length, QBOOT_PE_MACHINE_X64, &info) == QBOOT_PE_E_INVALID);
+    assert(info.failure_stage == QBOOT_PE_STAGE_PE_SIGNATURE);
 
     length = make_pe(QBOOT_PE_MACHINE_X64);
     put32(image + 0x80u + 24u + 16u, 0x2000u);

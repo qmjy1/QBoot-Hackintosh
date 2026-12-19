@@ -44,7 +44,7 @@ static int ranges_overlap(uint32_t a_first, uint32_t a_end,
 int qboot_pe_validate(const void *image, size_t image_length,
                       uint16_t expected_machine, qboot_pe_info *info) {
     const uint8_t *bytes = (const uint8_t *)image;
-    uint32_t validation_stage = 1u;
+    uint32_t validation_stage = QBOOT_PE_STAGE_DOS_HEADER;
     uint32_t pe_offset, coff_offset, optional_offset, section_offset;
     uint32_t section_table_bytes, section_table_end;
     uint32_t entry_rva, section_alignment, file_alignment;
@@ -54,10 +54,11 @@ int qboot_pe_validate(const void *image, size_t image_length,
     uint32_t i;
     int entry_is_executable = 0;
 
-#define PE_INVALID() do { \
+#define PE_FAIL(code) do { \
     if (info) info->failure_stage = validation_stage; \
-    return QBOOT_PE_E_INVALID; \
+    return (code); \
 } while (0)
+#define PE_INVALID() PE_FAIL(QBOOT_PE_E_INVALID)
 
     if (info)
         memset(info, 0, sizeof(*info));
@@ -69,7 +70,7 @@ int qboot_pe_validate(const void *image, size_t image_length,
         PE_INVALID();
 
     pe_offset = read_le32(bytes + 0x3Cu);
-    validation_stage = 2u;
+    validation_stage = QBOOT_PE_STAGE_PE_SIGNATURE;
     if (pe_offset < PE_DOS_HEADER_MIN ||
         !range_ok(image_length, pe_offset,
                   4u + PE_COFF_HEADER_SIZE) ||
@@ -81,37 +82,39 @@ int qboot_pe_validate(const void *image, size_t image_length,
     section_count = read_le16(bytes + coff_offset + 2u);
     optional_size = read_le16(bytes + coff_offset + 16u);
     characteristics = read_le16(bytes + coff_offset + 18u);
+    validation_stage = QBOOT_PE_STAGE_COFF_HEADER;
 
     if ((machine != QBOOT_PE_MACHINE_I386 &&
          machine != QBOOT_PE_MACHINE_X64) ||
         (expected_machine && machine != expected_machine))
-        return QBOOT_PE_E_MACHINE;
+        PE_FAIL(QBOOT_PE_E_MACHINE);
 
-    validation_stage = 3u;
+    validation_stage = QBOOT_PE_STAGE_COFF_HEADER;
     if (!section_count || section_count > PE_MAX_SECTIONS ||
         !(characteristics & PE_FILE_EXECUTABLE_IMAGE) ||
         (characteristics & PE_FILE_DLL))
         PE_INVALID();
 
     optional_offset = coff_offset + PE_COFF_HEADER_SIZE;
-    validation_stage = 4u;
+    validation_stage = QBOOT_PE_STAGE_OPTIONAL_HEADER;
     if (!range_ok(image_length, optional_offset, optional_size))
         PE_INVALID();
 
+    validation_stage = QBOOT_PE_STAGE_OPTIONAL_FORMAT;
     optional_magic = read_le16(bytes + optional_offset);
     if (machine == QBOOT_PE_MACHINE_I386) {
         if (optional_size < 96u || optional_magic != 0x010Bu)
-            return QBOOT_PE_E_MACHINE;
+            PE_FAIL(QBOOT_PE_E_MACHINE);
         directory_offset = 96u;
         directory_count = read_le32(bytes + optional_offset + 92u);
     } else {
         if (optional_size < 112u || optional_magic != 0x020Bu)
-            return QBOOT_PE_E_MACHINE;
+            PE_FAIL(QBOOT_PE_E_MACHINE);
         directory_offset = 112u;
         directory_count = read_le32(bytes + optional_offset + 108u);
     }
 
-    validation_stage = 5u;
+    validation_stage = QBOOT_PE_STAGE_OPTIONAL_FORMAT;
     if (directory_count > (optional_size - directory_offset) / 8u)
         PE_INVALID();
 
@@ -122,10 +125,11 @@ int qboot_pe_validate(const void *image, size_t image_length,
     header_size = read_le32(bytes + optional_offset + 60u);
     subsystem = read_le16(bytes + optional_offset + 68u);
 
+    validation_stage = QBOOT_PE_STAGE_IMAGE_GEOMETRY;
     if (subsystem != QBOOT_PE_SUBSYSTEM_EFI_APPLICATION)
-        return QBOOT_PE_E_SUBSYSTEM;
+        PE_FAIL(QBOOT_PE_E_SUBSYSTEM);
 
-    validation_stage = 6u;
+    validation_stage = QBOOT_PE_STAGE_IMAGE_GEOMETRY;
     if (info) {
         info->failure_stage = 0u;
         info->machine = machine;
@@ -152,13 +156,13 @@ int qboot_pe_validate(const void *image, size_t image_length,
 
     section_offset = optional_offset + optional_size;
     section_table_bytes = (uint32_t)section_count * PE_SECTION_HEADER_SIZE;
-    validation_stage = 7u;
+    validation_stage = QBOOT_PE_STAGE_SECTION_TABLE;
     if (!add_u32(section_offset, section_table_bytes, &section_table_end) ||
         section_table_end > header_size ||
         !range_ok(image_length, section_offset, section_table_bytes))
         PE_INVALID();
 
-    validation_stage = 8u;
+    validation_stage = QBOOT_PE_STAGE_SECTION_RANGES;
     for (i = 0; i < section_count; ++i) {
         const uint8_t *section = bytes + section_offset +
                                  (size_t)i * PE_SECTION_HEADER_SIZE;
@@ -177,7 +181,7 @@ int qboot_pe_validate(const void *image, size_t image_length,
             virtual_address % section_alignment ||
             !add_u32(virtual_address, mapped_size, &virtual_end) ||
             virtual_end > image_size)
-            return QBOOT_PE_E_INVALID;
+            PE_INVALID();
 
         if (raw_size) {
             if (raw_offset < header_size ||
@@ -185,9 +189,9 @@ int qboot_pe_validate(const void *image, size_t image_length,
                 raw_size % file_alignment ||
                 !add_u32(raw_offset, raw_size, &raw_end) ||
                 !range_ok(image_length, raw_offset, raw_size))
-                return QBOOT_PE_E_INVALID;
+                PE_INVALID();
         } else if (raw_offset != 0) {
-            return QBOOT_PE_E_INVALID;
+            PE_INVALID();
         }
 
         if ((section_flags & PE_SECTION_EXECUTE) && raw_size &&
@@ -211,18 +215,18 @@ int qboot_pe_validate(const void *image, size_t image_length,
                          &prev_virtual_end) ||
                 ranges_overlap(virtual_address, virtual_end,
                                prev_virtual_address, prev_virtual_end))
-                return QBOOT_PE_E_INVALID;
+                PE_INVALID();
 
             if (raw_size && prev_raw_size) {
                 if (!add_u32(prev_raw_offset, prev_raw_size, &prev_raw_end) ||
                     ranges_overlap(raw_offset, raw_end,
                                    prev_raw_offset, prev_raw_end))
-                    return QBOOT_PE_E_INVALID;
+                    PE_INVALID();
             }
         }
     }
 
-    validation_stage = 9u;
+    validation_stage = QBOOT_PE_STAGE_ENTRY_POINT;
     if (!entry_is_executable)
         PE_INVALID();
 

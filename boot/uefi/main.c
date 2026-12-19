@@ -827,7 +827,9 @@ static EFI_STATUS boot_entry(
         print(st, L"QBOOT_STAGE=PE_VALIDATION_FAILED\r\n");
         print(st, L"QBOOT_PE_STATUS=");
         print_u32(st, (u32)(-pe_result));
-        print(st, L"\r\n");
+        print(st, L"\\r\\nQBOOT_PE_STAGE=");
+        print_u32(st, pe_info.failure_stage);
+        print(st, L"\\r\\n");
         return (EFI_STATUS)2;
     }
     print(st, L"boot.efi PE/COFF architecture, EFI subsystem and sections validated.\r\n");
