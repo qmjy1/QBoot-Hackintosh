@@ -105,7 +105,7 @@ def main() -> int:
     if len(child_data) < 512 or child_data[:2] != b"MZ":
         raise SystemExit(f"ERROR: {child_image} is not a valid PE image")
     child_pe = int.from_bytes(child_data[0x3C:0x40], "little")
-    if child_data[child_pe:child_pe + 4] != b"PE\\0\\0":
+    if child_data[child_pe:child_pe + 4] != b"PE\0\0":
         raise SystemExit(f"ERROR: {child_image} has no PE signature")
     child_header = [
         "#ifndef QBOOT_TEST_CHILD_IMAGE_H",
@@ -123,7 +123,7 @@ def main() -> int:
         "",
     ])
     (test_dir / "qboot_test_child_image.h").write_text(
-        "\\n".join(child_header), encoding="utf-8"
+        "\n".join(child_header), encoding="utf-8"
     )
 
     # Build a separate test-only x86_64 image; the production EFI images are unchanged.
