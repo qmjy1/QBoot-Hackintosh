@@ -23,12 +23,14 @@ jobs:
           sudo apt-get install --yes nasm qemu-system-x86 clang lld
       - name: Validate source layout
         run: make check
-      - name: Test portable HFS+ reader
+      - name: Test portable filesystem and partition core
         run: make core-test
       - name: Build BIOS stages
         run: make bios-image
       - name: Boot BIOS stages in QEMU
         run: make bios-test
+      - name: Test MBR partition chainload in QEMU
+        run: make bios-chainload-test
       - name: Build UEFI IA32 and x86_64 applications
         run: make uefi-build
       - name: Upload experimental boot artifacts

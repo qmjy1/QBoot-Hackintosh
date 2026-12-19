@@ -37,9 +37,53 @@ wait_key:
     je reboot
     cmp al, 'R'
     je reboot
+    cmp al, '1'
+    jb .other_key
+    cmp al, '4'
+    jbe select_partition
+.other_key:
     cmp al, 27
     je diagnostics
     mov si, no_entry
+    call puts
+    jmp wait_key
+
+select_partition:
+    sub al, '1'
+    xor ah, ah
+    cmp al, [partition_count]
+    jae invalid_partition
+    xor bx, bx
+    mov bl, al
+    shl bx, 1
+    shl bx, 1
+    mov si, partition_lbas
+    add si, bx
+    mov eax, [si]
+    mov [disk_dap+8], eax
+    mov dword [disk_dap+12], 0
+    mov word [disk_dap+2], 1
+    mov word [disk_dap+4], 0x7C00
+    mov word [disk_dap+6], 0
+    mov si, disk_dap
+    mov dl, [boot_drive]
+    mov ah, 0x42
+    int 0x13
+    jc chainload_error
+    cmp word [0x7DFE], 0xAA55
+    jne chainload_error
+    mov si, chainload_message
+    call puts
+    mov dl, [boot_drive]
+    jmp 0x0000:0x7C00
+
+invalid_partition:
+    mov si, no_entry
+    call puts
+    jmp wait_key
+
+chainload_error:
+    mov si, chainload_failed
     call puts
     jmp wait_key
 
@@ -165,7 +209,16 @@ collect_memory:
     ret
 
 scan_disk:
-    ; Read LBA 0 through EDD. Discovery only: never write or chainload it.
+    ; BIOS chainload support is limited to 386+ EDD disks and primary MBR entries.
+    ; The stage 2 occupies LBA 1..8, so this legacy BIOS layout is not a GPT layout.
+    cmp byte [cpu_386_flag], 1
+    jne .done
+    cmp byte [boot_drive], 0x80
+    jb .done
+
+    mov word [disk_dap+2], 1
+    mov word [disk_dap+4], 0x6000
+    mov word [disk_dap+6], 0
     mov dword [disk_dap+8], 0
     mov dword [disk_dap+12], 0
     mov si, disk_dap
@@ -176,22 +229,53 @@ scan_disk:
     cmp word [0x61FE], 0xAA55
     jne .done
 
-    ; A valid primary GPT header starts at LBA 1 and contains "EFI PART".
-    mov dword [disk_dap+8], 1
-    mov si, disk_dap
-    mov dl, [boot_drive]
-    mov ah, 0x42
-    int 0x13
-    jc .mbr
-    cmp dword [0x6000], 0x20494645
-    jne .mbr
-    cmp dword [0x6004], 0x54524150
-    jne .mbr
-    mov si, gpt_found
+    mov byte [partition_count], 0
+    mov si, 0x61BE
+    mov cx, 4
+.next_entry:
+    mov al, [si+4]
+    test al, al
+    jz .next
+    cmp al, 0xEE
+    je .gpt
+    cmp byte [si], 0
+    je .status_ok
+    cmp byte [si], 0x80
+    jne .next
+.status_ok:
+    mov eax, [si+8]
+    test eax, eax
+    jz .next
+    mov edx, [si+12]
+    test edx, edx
+    jz .next
+    push cx
+    xor bx, bx
+    mov bl, [partition_count]
+    shl bx, 1
+    shl bx, 1
+    mov di, partition_lbas
+    add di, bx
+    mov [di], eax
+    inc byte [partition_count]
+    pop cx
+.next:
+    add si, 16
+    loop .next_entry
+
+    cmp byte [partition_count], 0
+    je .done
+    mov si, mbr_found
+    call puts
+    mov si, partition_count_text
+    call puts
+    mov al, [partition_count]
+    call print_hex8
+    mov si, newline
     call puts
     ret
-.mbr:
-    mov si, mbr_found
+.gpt:
+    mov si, gpt_unsupported
     call puts
 .done:
     ret
@@ -297,6 +381,8 @@ hex_nibble:
 
 boot_drive db 0
 cpu_386_flag db 0
+partition_count db 0
+partition_lbas dd 0, 0, 0, 0
 conventional_kb dw 0
 e820_count dw 0
 hex_byte db 0
@@ -320,10 +406,13 @@ cpu_long db 'CPU feature: long mode',13,10,0
 memory_e820 db 'E820 entries: 0x',0
 memory_int12 db 'INT12 conventional memory KB: 0x',0
 kb_text db ' KB',13,10,0
-gpt_found db 'Disk label: GPT',13,10,0
+gpt_unsupported db 'GPT partitioning detected; BIOS MBR chainload is not used.',13,10,0
 mbr_found db 'Disk label: MBR',13,10,0
+partition_count_text db 'Primary partitions available: 0x',0
+chainload_message db 13,10,'QBOOT: chainloading selected partition',13,10,0
+chainload_failed db 13,10,'QBOOT: partition boot sector read/validation failed',13,10,0
 menu db 13,10,'BOOT MANAGER',13,10
-     db 'No validated OS loader found yet.',13,10
+     db '1-4: chainload listed MBR primary partition',13,10
      db 'ESC: diagnostics',13,10
      db 'R: reboot',13,10,0
 no_entry db 13,10,'No boot entry selected.',13,10,0

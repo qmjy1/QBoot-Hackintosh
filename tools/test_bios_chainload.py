@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Exercise BIOS MBR partition selection and VBR chainloading in QEMU."""
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SECTOR = 512
+DISK_SECTORS = 16384
+PARTITION_START = 64
+PARTITION_SECTORS = 8192
+
+
+def run(command: list[str]) -> None:
+    print("+", " ".join(command))
+    subprocess.run(command, cwd=ROOT, check=True)
+
+
+def read_log(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return ""
+
+
+def main() -> int:
+    nasm = shutil.which("nasm")
+    qemu = shutil.which("qemu-system-i386")
+    if not nasm or not qemu:
+        print("ERROR: NASM and qemu-system-i386 are required", file=sys.stderr)
+        return 2
+
+    build = ROOT / "build"
+    build.mkdir(parents=True, exist_ok=True)
+    stage1 = build / "chainload-stage1.bin"
+    stage2 = build / "chainload-stage2.bin"
+    vbr = build / "chainload-vbr.bin"
+    image = build / "qboot-chainload.img"
+    serial = build / "qboot-chainload.serial"
+
+    run([nasm, "-f", "bin", str(ROOT / "boot/bios/stage1.asm"), "-o", str(stage1)])
+    run([nasm, "-f", "bin", str(ROOT / "boot/bios/stage2.asm"), "-o", str(stage2)])
+    run([nasm, "-f", "bin", str(ROOT / "tests/bios_chainload_vbr.asm"), "-o", str(vbr)])
+
+    first = stage1.read_bytes()
+    second = stage2.read_bytes()
+    partition_vbr = vbr.read_bytes()
+    if len(first) != SECTOR or first[510:512] != b"\x55\xAA":
+        raise SystemExit("ERROR: invalid MBR Stage 1 image")
+    if len(second) > 8 * SECTOR:
+        raise SystemExit("ERROR: Stage 2 exceeds the reserved eight sectors")
+    if len(partition_vbr) != SECTOR or partition_vbr[510:512] != b"\x55\xAA":
+        raise SystemExit("ERROR: invalid test partition VBR")
+
+    disk = bytearray(DISK_SECTORS * SECTOR)
+    disk[:SECTOR] = first
+    disk[SECTOR:SECTOR + len(second)] = second
+
+    # One active Linux-type primary partition; the test VBR is intentionally
+    # independent of any filesystem so this only tests safe boot-sector handoff.
+    entry = 446
+    disk[entry] = 0x80
+    disk[entry + 1:entry + 4] = bytes((0x01, 0x01, 0x00))
+    disk[entry + 4] = 0x83
+    disk[entry + 5:entry + 8] = bytes((0xFE, 0xFF, 0xFF))
+    disk[entry + 8:entry + 12] = PARTITION_START.to_bytes(4, "little")
+    disk[entry + 12:entry + 16] = PARTITION_SECTORS.to_bytes(4, "little")
+    disk[510:512] = b"\x55\xAA"
+    vbr_offset = PARTITION_START * SECTOR
+    disk[vbr_offset:vbr_offset + SECTOR] = partition_vbr
+    image.write_bytes(disk)
+    serial.unlink(missing_ok=True)
+
+    command = [
+        qemu, "-machine", "pc,accel=tcg", "-m", "32M",
+        "-drive", f"file={image},format=raw,if=ide",
+        "-boot", "c", "-display", "none",
+        "-serial", f"file:{serial}", "-monitor", "stdio",
+        "-no-reboot", "-no-shutdown",
+    ]
+    process = subprocess.Popen(
+        command, cwd=ROOT, stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True,
+    )
+    try:
+        deadline = time.monotonic() + 10.0
+        key_sent = False
+        while time.monotonic() < deadline and process.poll() is None:
+            output = read_log(serial)
+            if "BOOT MANAGER" in output and "Primary partitions available" in output:
+                if not key_sent:
+                    assert process.stdin is not None
+                    process.stdin.write("sendkey 1\n")
+                    process.stdin.flush()
+                    key_sent = True
+            if "QBOOT CHAINLOAD PASS" in output:
+                print("PASS: BIOS Stage 1 loaded Stage 2 from the MBR reserved area")
+                print("PASS: Stage 2 enumerated the primary MBR partition")
+                print("PASS: selected partition VBR was validated and chainloaded")
+                return 0
+            time.sleep(0.05)
+
+        print("FAIL: BIOS MBR chainload test did not reach the VBR marker")
+        print(read_log(serial)[-4000:])
+        return 1
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        if process.stdin:
+            process.stdin.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
