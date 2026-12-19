@@ -247,6 +247,57 @@ static int read_btree_leaf_node(
     return QBOOT_HFS_OK;
 }
 
+static int validate_btree_leaf_chain(
+    const qboot_hfsplus_volume *v,
+    const qboot_hfsplus_fork *fork,
+    uint32_t node_size,
+    uint32_t total_nodes,
+    uint32_t first_leaf,
+    uint32_t last_leaf,
+    uint32_t expected_leaf_records) {
+    uint32_t node_id = first_leaf;
+    uint32_t previous_node = 0;
+    uint32_t visited = 0;
+    uint32_t total_records = 0;
+    uint32_t final_node = 0;
+
+    if (!first_leaf || !last_leaf || first_leaf >= total_nodes ||
+        last_leaf >= total_nodes)
+        return QBOOT_HFS_E_INVALID;
+
+    while (node_id) {
+        uint32_t next;
+        uint16_t record_count;
+        int result;
+
+        if (visited++ >= total_nodes)
+            return QBOOT_HFS_E_INVALID;
+        result = read_btree_leaf_node(
+            v, fork, node_size, total_nodes, last_leaf,
+            node_id, previous_node, g_catalog_node_scratch,
+            &next, &record_count);
+        if (result != QBOOT_HFS_OK)
+            return result;
+        if (UINT32_MAX - total_records < record_count)
+            return QBOOT_HFS_E_INVALID;
+        total_records += record_count;
+        final_node = node_id;
+        if (node_id == last_leaf) {
+            if (next != 0u)
+                return QBOOT_HFS_E_INVALID;
+            break;
+        }
+        if (!next)
+            return QBOOT_HFS_E_INVALID;
+        previous_node = node_id;
+        node_id = next;
+    }
+
+    if (final_node != last_leaf || total_records != expected_leaf_records)
+        return QBOOT_HFS_E_INVALID;
+    return QBOOT_HFS_OK;
+}
+
 static int load_extents_tree(qboot_hfsplus_volume *v) {
     uint8_t prefix[512];
     qboot_btree_header header;
@@ -273,6 +324,14 @@ static int load_extents_tree(qboot_hfsplus_volume *v) {
     v->extents_last_leaf = header.last_leaf;
     v->extents_leaf_records = header.leaf_records;
     v->extents_tree_available = (uint8_t)(header.first_leaf != 0u);
+    if (v->extents_tree_available) {
+        result = validate_btree_leaf_chain(
+            v, &v->extents_fork, v->extents_node_size,
+            v->extents_total_nodes, v->extents_first_leaf,
+            v->extents_last_leaf, v->extents_leaf_records);
+        if (result != QBOOT_HFS_OK)
+            return result;
+    }
     return QBOOT_HFS_OK;
 }
 
@@ -562,6 +621,12 @@ int qboot_hfsplus_open(qboot_hfsplus_volume *v,
     v->catalog_leaf_records = catalog_header_info.leaf_records;
     v->catalog_case_sensitive =
         (uint8_t)(catalog_header_info.key_compare_type == 0xBCu);
+    result = validate_btree_leaf_chain(
+        v, &v->catalog_fork, v->catalog_node_size,
+        v->catalog_total_nodes, v->catalog_first_leaf,
+        v->catalog_last_leaf, v->catalog_leaf_records);
+    if (result != QBOOT_HFS_OK)
+        return result;
     return QBOOT_HFS_OK;
 }
 

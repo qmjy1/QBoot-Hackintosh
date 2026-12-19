@@ -53,7 +53,7 @@ static size_t add_file(uint8_t *node, size_t pos, uint32_t parent,
     put32(node + data + 4, file_id); /* CatalogFile.fileID */
     put64(node + data + 88, 516);
     put32(node + data + 100, 2);
-    put32(node + data + 104, 6);
+    put32(node + data + 104, 12);
     put32(node + data + 108, 1); /* First block is inline; second is overflow. */
     return data + 168;
 }
@@ -61,10 +61,12 @@ static void make_test_image(void) {
     uint8_t *vh = image + 1024;
     uint8_t *catalog_header = image + 4 * 512;
     uint8_t *catalog_leaf = image + 5 * 512;
+    uint8_t *catalog_last_leaf = image + 6 * 512;
     uint8_t *extents_header = image + 10 * 512;
     uint8_t *extents_leaf = image + 11 * 512;
     size_t pos = 14;
-    uint16_t starts[4];
+    uint16_t first_starts[2], last_starts[2];
+    size_t first_pos = 14, last_pos = 14;
     unsigned i;
     memset(image, 0, sizeof(image));
 
@@ -77,10 +79,10 @@ static void make_test_image(void) {
     put32(vh + 208, 10);
     put32(vh + 212, 2);
 
-    put64(vh + 272, 1024); /* Catalog fork. */
-    put32(vh + 284, 2);
+    put64(vh + 272, 1536); /* Catalog fork: header node + two leaf nodes. */
+    put32(vh + 284, 3);
     put32(vh + 288, 4);
-    put32(vh + 292, 2);
+    put32(vh + 292, 3);
 
     catalog_header[8] = 1;
     put16(catalog_header + 10, 3); /* Header, user-data and map records. */
@@ -88,27 +90,38 @@ static void make_test_image(void) {
     put32(catalog_header + 16, 1);
     put32(catalog_header + 20, 4);
     put32(catalog_header + 24, 1);
-    put32(catalog_header + 28, 1);
+    put32(catalog_header + 28, 2);
     put16(catalog_header + 32, 512);
     put16(catalog_header + 34, 516);
-    put32(catalog_header + 36, 2);
+    put32(catalog_header + 36, 3);
     catalog_header[50] = 0;
     catalog_header[51] = 0xCF;
 
     catalog_leaf[8] = 0xFF;
     catalog_leaf[9] = 1;
-    put16(catalog_leaf + 10, 4);
-    starts[0] = (uint16_t)pos;
-    pos = add_folder(catalog_leaf, pos, 2, "sYsTeM", 16);
-    starts[1] = (uint16_t)pos;
-    pos = add_folder(catalog_leaf, pos, 16, "Library", 17);
-    starts[2] = (uint16_t)pos;
-    pos = add_folder(catalog_leaf, pos, 17, "CoreServices", 18);
-    starts[3] = (uint16_t)pos;
-    pos = add_file(catalog_leaf, pos, 18, "boot.efi", 19);
-    for (i = 0; i < 4; ++i)
-        put16(catalog_leaf + 512 - 2 * (i + 1), starts[i]);
-    put16(catalog_leaf + 512 - 2 * 5, (uint16_t)pos);
+    put32(catalog_leaf, 2); /* Forward link to last leaf. */
+    put32(catalog_leaf + 4, 0); /* First leaf has no predecessor. */
+    put16(catalog_leaf + 10, 2);
+    first_starts[0] = (uint16_t)first_pos;
+    first_pos = add_folder(catalog_leaf, first_pos, 2, "sYsTeM", 16);
+    first_starts[1] = (uint16_t)first_pos;
+    first_pos = add_folder(catalog_leaf, first_pos, 16, "Library", 17);
+    for (i = 0; i < 2; ++i)
+        put16(catalog_leaf + 512 - 2 * (i + 1), first_starts[i]);
+    put16(catalog_leaf + 512 - 2 * 3, (uint16_t)first_pos);
+
+    catalog_last_leaf[8] = 0xFF;
+    catalog_last_leaf[9] = 1;
+    put32(catalog_last_leaf, 0); /* Last leaf terminates the chain. */
+    put32(catalog_last_leaf + 4, 1); /* Back link to first leaf. */
+    put16(catalog_last_leaf + 10, 2);
+    last_starts[0] = (uint16_t)last_pos;
+    last_pos = add_folder(catalog_last_leaf, last_pos, 17, "CoreServices", 18);
+    last_starts[1] = (uint16_t)last_pos;
+    last_pos = add_file(catalog_last_leaf, last_pos, 18, "boot.efi", 19);
+    for (i = 0; i < 2; ++i)
+        put16(catalog_last_leaf + 512 - 2 * (i + 1), last_starts[i]);
+    put16(catalog_last_leaf + 512 - 2 * 3, (uint16_t)last_pos);
 
     extents_header[8] = 1;
     put16(extents_header + 10, 3);
@@ -129,13 +142,13 @@ static void make_test_image(void) {
     extents_leaf[16] = 0;         /* data fork */
     put32(extents_leaf + 18, 19); /* boot.efi file ID */
     put32(extents_leaf + 22, 1);  /* first allocation block not inline */
-    put32(extents_leaf + 26, 8);  /* physical start block */
+    put32(extents_leaf + 26, 13); /* physical start block */
     put32(extents_leaf + 30, 1);  /* physical block count */
     put16(extents_leaf + 510, 14);
     put16(extents_leaf + 508, 90);
 
-    memcpy(image + 6 * 512 + 508, "MZBO", 4);
-    memcpy(image + 8 * 512, "OT!!", 4);
+    memcpy(image + 12 * 512 + 508, "MZBO", 4);
+    memcpy(image + 13 * 512, "OT!!", 4);
 }
 static void make_wrapped_test_image(void) {
     uint8_t *mdb;
@@ -207,7 +220,7 @@ int main(void) {
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_NOT_HFS);
 
     make_test_image();
-    put32(image + 11 * 512 + 26, 6); /* Overlaps the inline boot.efi extent. */
+    put32(image + 11 * 512 + 26, 12); /* Overlaps the inline boot.efi extent. */
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
 
@@ -216,6 +229,14 @@ int main(void) {
     put32(image + 11 * 512 + 30, 2); /* Runs past the volume's allocation blocks. */
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
+
+    make_test_image();
+    put32(image + 4 * 512 + 20, 5); /* Declared leafRecords does not match actual count. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
+
+    make_test_image();
+    put32(image + 6 * 512 + 4, 0); /* Second leaf must link back to node 1. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     put32(image + 4 * 512 + 28, 2); /* lastLeaf outside totalNodes */
@@ -284,7 +305,7 @@ int main(void) {
     puts("PASS: extents-overflow B-tree resolution for boot.efi data fork");
     puts("PASS: read-only multi-extent data-fork reads and invalid-volume rejection");
     puts("PASS: overlapping and out-of-volume extents are rejected");
-    puts("PASS: catalog/overflow B-tree header, leaf height and sibling links validated");
+    puts("PASS: catalog and overflow B-tree complete leaf chains and record counts validated");
     puts("PASS: journaled-volume clean-unmount and inconsistent-volume safety policy");
     return 0;
 }
