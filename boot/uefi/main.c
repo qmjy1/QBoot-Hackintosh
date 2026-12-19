@@ -1121,6 +1121,13 @@ static int qemu_test_load_image_device_path(
             QBOOT_TEST_CHILD_IMAGE,
             (size_t)QBOOT_TEST_CHILD_IMAGE_SIZE,
             QBOOT_PE_MACHINE_X64, &child_pe_info) != QBOOT_PE_OK) {
+        qemu_debug_u32("QBOOT_TEST_CHILD_PE_STATUS=",
+                        (u32)(-qboot_pe_validate(
+                            QBOOT_TEST_CHILD_IMAGE,
+                            (size_t)QBOOT_TEST_CHILD_IMAGE_SIZE,
+                            QBOOT_PE_MACHINE_X64, &child_pe_info)));
+        qemu_debug_u32("QBOOT_TEST_CHILD_PE_SIZE=",
+                        (u32)QBOOT_TEST_CHILD_IMAGE_SIZE);
         qemu_debug_text("QBOOT_TEST_CHILD_PE_VALIDATION_FAIL\\n");
         (void)free_pool(child_path);
         return 0;
