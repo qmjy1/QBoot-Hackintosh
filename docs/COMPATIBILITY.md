@@ -9,9 +9,9 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 | Legacy BIOS, 16-bit entry | Stage 1 and Stage 2 | 512-byte MBR boot sector, Stage 2 and MBR VBR chainload in QEMU | Emulator only |
 | 8086/286 | Earliest CPU path | Stage 1 instruction subset is restricted; no period hardware test | Unverified |
 | 386/486 | Guarded Stage 2 and EDD path | FLAGS/CPUID guard code; QEMU uses a modern emulated CPU | Physical hardware unverified |
-| x86_64 PC, BIOS | Legacy boot-manager target | MBR primary partitions can be chainloaded in QEMU | Emulator only |
+| x86_64 PC, BIOS | Legacy boot-manager target | Primary and EBR logical MBR partitions can be chainloaded; QEMU test selects the second logical partition in a two-EBR chain | Emulator only |
 | UEFI IA32 | 32-bit EFI app | PE/COFF build and machine/subsystem validation in CI | Build only; firmware runtime unverified |
-| UEFI x86_64 | 64-bit EFI app | Production Device Path builder checked for GPT/MBR nodes under OVMF; LocateDevicePath, memory-buffer LoadImage, Loaded Image context and child StartImage exercised | Generic OVMF handoff tested; Apple loader and real firmware unverified |
+| UEFI x86_64 | 64-bit EFI app | Production GPT/MBR Device Path builder and PE validator executed under OVMF; actual child EFI PE32+ accepted, IA32 mismatch rejected, then LocateDevicePath, memory-buffer LoadImage, Loaded Image context and child StartImage exercised | Generic OVMF handoff tested; Apple loader and real firmware unverified |
 | Intel Mac EFI | Apple firmware adapter | EFI boot path researched; no actual Mac model tested | Unverified |
 | Apple Silicon | Separate architecture/security study | Not part of x86 boot core | Out of scope |
 | PowerPC Mac | Historical architecture | Not part of initial project | Out of scope |
@@ -25,7 +25,8 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 | GPT primary/backup | Portable parser validates header and full entry-array CRCs and can recover from a damaged primary header using a valid backup table | Synthetic host tests; firmware runtime unverified |
 | HFS+ | Synthetic H+ tests cover catalog traversal, ASCII case-folded lookup, an extents-overflow B-tree record and a file read crossing inline/overflow extents | Synthetic tests only; genuine Apple volumes untested |
 | HFSX | Synthetic HX v5 test covers binary case-sensitive catalog comparison | Synthetic tests only |
-| Extents overflow | Bounded lookup for CatalogFile and boot.efi data-fork extents; ExtentsFile itself must be fully inline; 64 extents maximum per fork | Synthetic fixture only; broader genuine-volume coverage required |\n| PE/COFF loader validation | Checks firmware architecture, PE32/PE32+, EFI Application subsystem, header/section bounds and executable entry-point location | Synthetic host tests; real Apple boot.efi files not yet validated |
+| Extents overflow | Bounded lookup for CatalogFile and boot.efi data-fork extents; ExtentsFile itself must be fully inline; 64 extents maximum per fork | Synthetic fixture only; broader genuine-volume coverage required |
+| PE/COFF loader validation | Checks firmware architecture, PE32/PE32+, EFI Application subsystem, header/section bounds and executable entry-point location; OVMF runs production validator on a generated x64 child EFI and verifies IA32 rejection | Synthetic host and OVMF child-image tests; genuine Apple boot.efi files not yet validated |
 | Full Unicode normalization/collation | Not implemented | Unsupported |
 | HFS wrapper | Reads HFS MDB and locates a contiguous embedded HFS+ volume using TN1150 fields; checks allocation-block alignment and outer/inner bounds; read-only | Synthetic valid/invalid wrapper fixtures; genuine Apple wrapper volumes untested |
 | HFS Alternate Volume Header | Recovers from a damaged primary header only when the alternate at the end of an exactly sized volume extent has valid identity and geometry; dirty/inconsistent primary state is never bypassed | Synthetic raw-volume and HFS-wrapper fixtures; genuine Apple volumes untested |

@@ -27,7 +27,7 @@
 - [ ] Test CPU fallback behavior on physical pre-386, 386, 486 and modern systems.
 - [ ] Perform memory-map, error-path, malformed-media and security testing on supported firmware.
 
-**Current evidence:** GitHub Actions Run #71 passes synthetic HFS+/HFSX, multi-leaf Catalog/Extents B-tree, HFS-wrapper and Alternate Volume Header recovery tests; partition/PE tests; BIOS Stage 1/Stage 2 boot; QEMU 486-mode BIOS smoke; and a two-EBR logical-partition chainload test that selects the second logical partition. It also passes IA32 and x86_64 EFI builds and an x86_64 OVMF test of the production GPT/MBR Device Path builder, LocateDevicePath, memory-buffer LoadImage, Loaded Image context and StartImage. No real IA32 firmware, physical legacy BIOS, physical Intel Mac firmware, genuine Apple HFS volume or macOS boot is certified.
+**Current evidence:** GitHub Actions Run #76 passes synthetic HFS+/HFSX, multi-leaf Catalog/Extents B-tree, HFS-wrapper and Alternate Volume Header recovery tests; partition/PE tests; BIOS Stage 1/Stage 2 boot; QEMU 486-mode BIOS smoke; and a two-EBR logical-partition chainload test that selects the second logical partition. It also passes IA32 and x86_64 EFI builds and an x86_64 OVMF test of the production GPT/MBR Device Path builder, production PE validator (accept x64 child EFI, reject IA32 mismatch), LocateDevicePath, memory-buffer LoadImage, Loaded Image context and StartImage. No real IA32 firmware, physical legacy BIOS, physical Intel Mac firmware, genuine Apple HFS volume or macOS boot is certified.
 
 **Exit criteria:** documented physical or firmware-emulator boot to the menu on each claimed BIOS/UEFI target, safe failure paths, and a reviewed handoff contract with reproducible test evidence.
 

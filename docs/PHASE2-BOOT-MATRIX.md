@@ -42,7 +42,7 @@ The ExtentsFile B-tree itself must currently be fully described by its inline ex
 
 The UEFI application enumerates Block I/O, parses partitions, scans Apple_HFS candidates and presents a menu for volumes containing boot.efi. On selection, it reads the data fork, validates PE/COFF architecture/subsystem/section boundaries, constructs a GPT/MBR volume Device Path and invokes LoadImage with both the in-memory buffer and source path. It validates the returned Loaded Image context before StartImage.
 
-Under OVMF/QEMU, the production Device Path builder is checked for GPT and MBR Hard Drive node contents, the unsupported MBR logical-partition case is rejected, LocateDevicePath resolves a test volume path, and a separate child EFI application is loaded and started. This is generic UEFI mechanism validation only. No genuine Apple boot.efi or Intel Mac firmware has been tested; Apple-specific firmware state may still be required.
+Under OVMF/QEMU, the production Device Path builder is checked for GPT and MBR Hard Drive node contents, the unsupported MBR logical-partition case is rejected, and the production PE validator accepts the generated x86_64 child EFI while rejecting it as IA32. LocateDevicePath resolves a test volume path, and the separate child EFI application is then loaded and started. This is generic UEFI mechanism validation only. No genuine Apple boot.efi or Intel Mac firmware has been tested; Apple-specific firmware state may still be required.
 
 ## Release acceptance checklist
 
