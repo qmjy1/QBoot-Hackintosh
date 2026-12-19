@@ -21,7 +21,7 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 | Format | Current evidence | Status |
 |---|---|---|
 | MBR primary | BIOS Stage 2 enumerates up to four primary entries; portable parser validates primary entries and rejects overlaps | QEMU + host tests |
-| MBR extended/logical | Portable parser follows bounded EBR chains (maximum 32) and rejects loops, malformed links and out-of-range entries; BIOS Stage 2 still lists primary entries only | Synthetic host tests; physical media unverified |
+| MBR extended/logical | Portable parser and BIOS Stage 2 follow bounded EBR chains (maximum 32), detect loops and reject malformed/out-of-container links; BIOS menu exposes up to four primary/logical entries | Synthetic host tests and QEMU chainload of the second logical partition; physical media unverified |
 | GPT primary/backup | Portable parser validates header and full entry-array CRCs and can recover from a damaged primary header using a valid backup table | Synthetic host tests; firmware runtime unverified |
 | HFS+ | Synthetic H+ tests cover catalog traversal, ASCII case-folded lookup, an extents-overflow B-tree record and a file read crossing inline/overflow extents | Synthetic tests only; genuine Apple volumes untested |
 | HFSX | Synthetic HX v5 test covers binary case-sensitive catalog comparison | Synthetic tests only |

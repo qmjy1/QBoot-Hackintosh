@@ -19,7 +19,7 @@
 - [x] Add BIOS QEMU and portable host regression tests.
 - [x] Connect UEFI Block I/O to partition and HFS+ discovery.
 - [x] Add a UEFI keyboard menu and LoadImage/StartImage call path.
-- [ ] Extend BIOS Stage 2 menu and chainloader to enumerate EBR logical partitions; current EBR support is in the portable UEFI/core parser only.
+- [x] Extend BIOS Stage 2 menu and chainloader to enumerate EBR logical partitions with bounded traversal, cycle detection and 32-record limit.
 - [ ] Perform broader physical BIOS validation.
 - [ ] Validate UEFI boot menu and Block I/O behavior on actual IA32 and x86_64 firmware.
 - [x] Construct standard GPT/MBR Hard Drive and FilePath Device Paths; validate Loaded Image parent/device/file-path context under OVMF.
@@ -27,7 +27,7 @@
 - [ ] Test CPU fallback behavior on physical pre-386, 386, 486 and modern systems.
 - [ ] Perform memory-map, error-path, malformed-media and security testing on supported firmware.
 
-**Current evidence:** GitHub Actions Run #32 passes the portable HFS+/partition tests, BIOS build and QEMU boot/primary-partition chainload tests, IA32 and x86_64 EFI builds, and a test-only x86_64 EFI application under OVMF/QEMU. The OVMF test verifies EFI entry and Block I/O enumeration, not the production interactive menu or Apple loader handoff. No real IA32 firmware, physical legacy BIOS, physical Intel Mac firmware or macOS boot is certified.
+**Current evidence:** GitHub Actions Run #57 passes the portable HFS+/partition/PE tests, BIOS Stage 1/Stage 2 boot, QEMU 486-mode BIOS smoke, and a two-EBR logical-partition chainload test that selects the second logical partition. It also passes IA32 and x86_64 EFI builds and an x86_64 OVMF test of the production GPT/MBR Device Path builder, LocateDevicePath, memory-buffer LoadImage, Loaded Image context and StartImage. No real IA32 firmware, physical legacy BIOS, physical Intel Mac firmware or macOS boot is certified.
 
 **Exit criteria:** documented physical or firmware-emulator boot to the menu on each claimed BIOS/UEFI target, safe failure paths, and a reviewed handoff contract with reproducible test evidence.
 
@@ -48,7 +48,7 @@
 - [x] Detect HFS+ journaled, cleanly-unmounted and inconsistent volume flags; refuse unsafe states without replaying or writing the journal.
 - [ ] Add HFS wrapper handling; keep journal replay out of scope unless a separately reviewed implementation is added.
 - [x] Validate GPT primary/backup header and entry-array CRCs, recover from a damaged primary header using the backup header, and detect EBR logical partitions in the portable parser.
-- [ ] Extend BIOS Stage 2 to list EBR logical partitions (separate from the UEFI/core parser).
+- [x] Extend BIOS Stage 2 to list and chainload EBR logical partitions (separate from the UEFI/core parser).
 - [x] Provide a standard volume Device Path and verify the resulting Loaded Image context under OVMF; Apple-specific compatibility remains unverified.
 - [ ] Test OS X 10.4 Tiger, 10.5 Leopard, 10.6 Snow Leopard, 10.7 Lion, 10.8 Mountain Lion and 10.9 Mavericks separately.
 - [ ] Test installer and Recovery media as separate boot entries.
