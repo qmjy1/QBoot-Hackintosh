@@ -589,8 +589,6 @@ int qboot_hfsplus_open(qboot_hfsplus_volume *v,
         if (read(context, header_offset, header, sizeof(header)) != 0)
             return QBOOT_HFS_E_IO;
         signature = be16(header);
-        if (signature != 0x482B)
-            return QBOOT_HFS_E_INVALID;
         used_wrapper = 1;
     }
 
