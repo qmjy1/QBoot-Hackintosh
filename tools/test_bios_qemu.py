@@ -30,45 +30,55 @@ def main() -> int:
         print(f"ERROR: BIOS image not found: {image}", file=sys.stderr)
         return 2
 
-    command = [
-        qemu, "-machine", "pc,accel=tcg", "-m", "32M",
-        "-drive", f"file={image},format=raw,if=floppy",
-        "-boot", "a", "-display", "none", "-serial", "stdio",
-        "-monitor", "none", "-no-reboot", "-no-shutdown",
-    ]
-    try:
-        completed = subprocess.run(
-            command, cwd=ROOT, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, timeout=args.timeout, check=False,
-        )
-        output = completed.stdout or b""
-    except subprocess.TimeoutExpired as exc:
-        output = exc.stdout or b""
-
-    if isinstance(output, str):
-        output = output.encode("utf-8", errors="replace")
-
     required = (
         b"QBOOT STAGE1: loading stage2",
         b"QBOOT STAGE2",
         b"BOOT MANAGER",
         b"1-4: chainload listed MBR primary partition",
     )
-    missing = [item.decode("ascii") for item in required if item not in output]
-    if missing:
-        print("FAIL: QEMU did not complete the two-stage boot")
-        print("Missing markers: " + ", ".join(missing))
-        print(output.decode("utf-8", errors="replace")[-4000:])
-        return 1
 
-    if b"E820 entries:" not in output and b"INT12 conventional memory" not in output:
-        print("FAIL: no firmware memory-discovery result was reported")
-        print(output.decode("utf-8", errors="replace")[-4000:])
-        return 1
+    for cpu in (None, "486"):
+        command = [
+            qemu, "-machine", "pc,accel=tcg", "-m", "32M",
+            "-drive", f"file={image},format=raw,if=floppy",
+            "-boot", "a", "-display", "none", "-serial", "stdio",
+            "-monitor", "none", "-no-reboot", "-no-shutdown",
+        ]
+        if cpu:
+            command[1:1] = ["-cpu", cpu]
+        try:
+            completed = subprocess.run(
+                command, cwd=ROOT, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, timeout=args.timeout, check=False,
+            )
+            output = completed.stdout or b""
+        except subprocess.TimeoutExpired as exc:
+            output = exc.stdout or b""
 
-    print("PASS: BIOS stage 1 loaded and entered stage 2")
-    print("PASS: real-mode boot menu reached")
-    print("PASS: firmware memory discovery reported a result")
+        if isinstance(output, str):
+            output = output.encode("utf-8", errors="replace")
+
+        missing = [item.decode("ascii") for item in required if item not in output]
+        if missing:
+            print(f"FAIL: QEMU did not complete the two-stage boot (cpu={cpu or 'default'})")
+            print("Missing markers: " + ", ".join(missing))
+            print(output.decode("utf-8", errors="replace")[-4000:])
+            return 1
+
+        if b"E820 entries:" not in output and b"INT12 conventional memory" not in output:
+            print(f"FAIL: no firmware memory-discovery result was reported (cpu={cpu or 'default'})")
+            print(output.decode("utf-8", errors="replace")[-4000:])
+            return 1
+
+        if cpu == "486" and b"CPU class: 386 or newer" not in output:
+            print("FAIL: 486 CPU model did not pass the guarded 386-class check")
+            print(output.decode("utf-8", errors="replace")[-4000:])
+            return 1
+
+        print(f"PASS: BIOS Stage 1/Stage 2 boot and menu (cpu={cpu or 'default'})")
+        print(f"PASS: firmware memory discovery (cpu={cpu or 'default'})")
+
+    print("PASS: guarded legacy CPU path exercised with QEMU 486 model")
     return 0
 
 

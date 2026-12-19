@@ -238,6 +238,14 @@ scan_disk:
     jz .next
     cmp al, 0xEE
     je .gpt
+    ; Extended entries identify EBR containers, not boot sectors.
+    ; The current Stage 2 chainloader supports primary partitions only.
+    cmp al, 0x05
+    je .next
+    cmp al, 0x0F
+    je .next
+    cmp al, 0x85
+    je .next
     cmp byte [si], 0
     je .status_ok
     cmp byte [si], 0x80

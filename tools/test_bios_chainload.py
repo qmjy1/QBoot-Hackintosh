@@ -60,16 +60,29 @@ def main() -> int:
     disk[:SECTOR] = first
     disk[SECTOR:SECTOR + len(second)] = second
 
-    # One active Linux-type primary partition; the test VBR is intentionally
-    # independent of any filesystem so this only tests safe boot-sector handoff.
-    entry = 446
-    disk[entry] = 0x80
-    disk[entry + 1:entry + 4] = bytes((0x01, 0x01, 0x00))
-    disk[entry + 4] = 0x83
-    disk[entry + 5:entry + 8] = bytes((0xFE, 0xFF, 0xFF))
-    disk[entry + 8:entry + 12] = PARTITION_START.to_bytes(4, "little")
-    disk[entry + 12:entry + 16] = PARTITION_SECTORS.to_bytes(4, "little")
+    # An extended container with one logical partition, followed by an
+    # independent primary partition. Stage 2 must skip the EBR container.
+    ext_entry = 446
+    disk[ext_entry] = 0x00
+    disk[ext_entry + 4] = 0x0F
+    disk[ext_entry + 8:ext_entry + 12] = (16).to_bytes(4, "little")
+    disk[ext_entry + 12:ext_entry + 16] = (32).to_bytes(4, "little")
+
+    primary_entry = 446 + 16
+    disk[primary_entry] = 0x80
+    disk[primary_entry + 1:primary_entry + 4] = bytes((0x01, 0x01, 0x00))
+    disk[primary_entry + 4] = 0x83
+    disk[primary_entry + 5:primary_entry + 8] = bytes((0xFE, 0xFF, 0xFF))
+    disk[primary_entry + 8:primary_entry + 12] = PARTITION_START.to_bytes(4, "little")
+    disk[primary_entry + 12:primary_entry + 16] = PARTITION_SECTORS.to_bytes(4, "little")
     disk[510:512] = b"\x55\xAA"
+
+    ebr_offset = 16 * SECTOR
+    disk[ebr_offset + 446 + 4] = 0x83
+    disk[ebr_offset + 446 + 8:ebr_offset + 446 + 12] = (1).to_bytes(4, "little")
+    disk[ebr_offset + 446 + 12:ebr_offset + 446 + 16] = (8).to_bytes(4, "little")
+    disk[ebr_offset + 510:ebr_offset + 512] = b"\x55\xAA"
+
     vbr_offset = PARTITION_START * SECTOR
     disk[vbr_offset:vbr_offset + SECTOR] = partition_vbr
     image.write_bytes(disk)
@@ -99,8 +112,9 @@ def main() -> int:
                     key_sent = True
             if "QBOOT CHAINLOAD PASS" in output:
                 print("PASS: BIOS Stage 1 loaded Stage 2 from the MBR reserved area")
-                print("PASS: Stage 2 enumerated the primary MBR partition")
-                print("PASS: selected partition VBR was validated and chainloaded")
+                print("PASS: Stage 2 skipped the extended partition container")
+                print("PASS: Stage 2 enumerated the independent primary MBR partition")
+                print("PASS: selected primary VBR was validated and chainloaded")
                 return 0
             time.sleep(0.05)
 
