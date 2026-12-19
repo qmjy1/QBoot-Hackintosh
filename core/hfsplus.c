@@ -266,7 +266,7 @@ int qboot_hfsplus_open(qboot_hfsplus_volume *v,
     uint8_t catalog_prefix[512];
     uint64_t header_offset, volume_length, required_size;
     uint16_t signature;
-    uint32_t block_size, total_blocks;
+    uint32_t block_size, total_blocks, attributes, journal_info_block;
     uint32_t node_size, total_nodes, first_leaf;
     int result;
     if (!v || !read || partition_length < 1536)
@@ -291,6 +291,9 @@ int qboot_hfsplus_open(qboot_hfsplus_volume *v,
         volume_length > partition_length)
         return QBOOT_HFS_E_INVALID;
 
+    attributes = be32(header + 4);
+    journal_info_block = be32(header + 12);
+
     v->read = read;
     v->context = context;
     v->partition_offset = partition_offset;
@@ -299,6 +302,24 @@ int qboot_hfsplus_open(qboot_hfsplus_volume *v,
     v->allocation_block_size = block_size;
     v->total_allocation_blocks = total_blocks;
     v->is_hfsx = (uint8_t)(signature == 0x4858);
+    v->volume_attributes = attributes;
+    v->journal_info_block = journal_info_block;
+    v->is_journaled = (uint8_t)((attributes & 0x2000u) != 0);
+    v->cleanly_unmounted = (uint8_t)((attributes & 0x0100u) != 0);
+    v->is_inconsistent = (uint8_t)((attributes & 0x4800u) != 0);
+
+    /*
+     * This reader never replays or writes an HFS+ journal. Do not inspect
+     * catalog metadata from a journaled volume that was not cleanly unmounted.
+     */
+    if (v->is_inconsistent)
+        return QBOOT_HFS_E_UNSUPPORTED;
+    if (v->is_journaled) {
+        if (journal_info_block >= total_blocks)
+            return QBOOT_HFS_E_INVALID;
+        if (!v->cleanly_unmounted)
+            return QBOOT_HFS_E_UNSUPPORTED;
+    }
 
     result = parse_fork(header + 192, total_blocks, &v->extents_fork);
     if (result != QBOOT_HFS_OK)

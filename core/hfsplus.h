@@ -57,6 +57,11 @@ typedef struct {
     uint8_t extents_tree_available;
     uint8_t is_hfsx;
     uint8_t catalog_case_sensitive;
+    uint8_t is_journaled;
+    uint8_t cleanly_unmounted;
+    uint8_t is_inconsistent;
+    uint32_t volume_attributes;
+    uint32_t journal_info_block;
     qboot_hfsplus_fork extents_fork;
     qboot_hfsplus_fork catalog_fork;
 } qboot_hfsplus_volume;

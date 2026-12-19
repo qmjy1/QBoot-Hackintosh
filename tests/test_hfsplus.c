@@ -67,6 +67,7 @@ static void make_test_image(void) {
     memset(image, 0, sizeof(image));
 
     put16(vh, 0x482B); put16(vh + 2, 4);
+    put32(vh + 4, 0x0100); /* cleanly unmounted; no journal */
     put32(vh + 40, 512); put32(vh + 44, 16);
 
     put64(vh + 192, 1024); /* Extents-overflow B-tree fork. */
@@ -160,9 +161,30 @@ int main(void) {
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_UNSUPPORTED);
 
+    make_test_image();
+    put32(image + 1024 + 4, 0x2100); /* journaled and cleanly unmounted */
+    put32(image + 1024 + 12, 9);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    assert(volume.is_journaled == 1 && volume.cleanly_unmounted == 1);
+
+    make_test_image();
+    put32(image + 1024 + 4, 0x2000); /* journaled but not cleanly unmounted */
+    put32(image + 1024 + 12, 9);
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_UNSUPPORTED);
+
+    make_test_image();
+    put32(image + 1024 + 4, 0x4100); /* inconsistent volume */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_UNSUPPORTED);
+
+    make_test_image();
+    put32(image + 1024 + 4, 0x2100);
+    put32(image + 1024 + 12, 16); /* journal info block outside the volume */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
+
     puts("PASS: HFS+ case-folded ASCII catalog lookup");
     puts("PASS: HFSX binary case-sensitive catalog lookup");
     puts("PASS: extents-overflow B-tree resolution for boot.efi data fork");
     puts("PASS: read-only multi-extent data-fork reads and invalid-volume rejection");
+    puts("PASS: journaled-volume clean-unmount and inconsistent-volume safety policy");
     return 0;
 }
