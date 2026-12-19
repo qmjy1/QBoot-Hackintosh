@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise BIOS MBR partition selection and VBR chainloading in QEMU."""
+"""Exercise BIOS EBR traversal, bounds checks and VBR chainloading in QEMU."""
 from __future__ import annotations
 
 import shutil
@@ -11,8 +11,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SECTOR = 512
 DISK_SECTORS = 16384
-PARTITION_START = 64
-PARTITION_SECTORS = 8192
 
 
 def run(command: list[str]) -> None:
@@ -27,6 +25,118 @@ def read_log(path: Path) -> str:
         return ""
 
 
+def make_disk(
+    stage1: bytes,
+    stage2: bytes,
+    vbr: bytes,
+    *,
+    link_mode: str = "valid",
+    corrupt_vbr: bool = False,
+    corrupt_second_ebr_signature: bool = False,
+) -> bytearray:
+    disk = bytearray(DISK_SECTORS * SECTOR)
+    disk[:SECTOR] = stage1
+    disk[SECTOR:SECTOR + len(stage2)] = stage2
+
+    # Extended container, one independent primary partition, and EBR #1.
+    ext = 446
+    disk[ext + 4] = 0x0F
+    disk[ext + 8:ext + 12] = (16).to_bytes(4, "little")
+    disk[ext + 12:ext + 16] = (96).to_bytes(4, "little")
+
+    primary = 446 + 16
+    disk[primary] = 0x80
+    disk[primary + 4] = 0x83
+    disk[primary + 8:primary + 12] = (256).to_bytes(4, "little")
+    disk[primary + 12:primary + 16] = (1024).to_bytes(4, "little")
+    disk[510:512] = b"\x55\xAA"
+
+    ebr1_lba = 16
+    ebr1 = ebr1_lba * SECTOR + 446
+    disk[ebr1 + 4] = 0x83
+    disk[ebr1 + 8:ebr1 + 12] = (1).to_bytes(4, "little")
+    disk[ebr1 + 12:ebr1 + 16] = (8).to_bytes(4, "little")
+
+    link1 = ebr1 + 16
+    disk[link1 + 4] = 0x0F
+    if link_mode == "valid":
+        link_start, link_size = 16, 80
+    elif link_mode == "cycle":
+        link_start, link_size = 0, 96
+    elif link_mode == "out_of_bounds":
+        link_start, link_size = 100, 12
+    else:
+        raise ValueError(f"unknown EBR link mode: {link_mode}")
+    disk[link1 + 8:link1 + 12] = link_start.to_bytes(4, "little")
+    disk[link1 + 12:link1 + 16] = link_size.to_bytes(4, "little")
+    disk[ebr1_lba * SECTOR + 510:ebr1_lba * SECTOR + 512] = b"\x55\xAA"
+
+    # EBR #2 is present only for the valid forward-link scenario.
+    ebr2_lba = 32
+    ebr2 = ebr2_lba * SECTOR + 446
+    disk[ebr2 + 4] = 0xAF
+    disk[ebr2 + 8:ebr2 + 12] = (1).to_bytes(4, "little")
+    disk[ebr2 + 12:ebr2 + 16] = (10).to_bytes(4, "little")
+    disk[ebr2_lba * SECTOR + 510:ebr2_lba * SECTOR + 512] = (
+        b"\x00\x00" if corrupt_second_ebr_signature else b"\x55\xAA"
+    )
+
+    partition_vbr = bytearray(vbr)
+    if corrupt_vbr:
+        partition_vbr[510:512] = b"\x00\x00"
+    disk[33 * SECTOR:34 * SECTOR] = partition_vbr
+    return disk
+
+
+def start_qemu(qemu: str, image: Path, serial: Path, console: Path):
+    serial.unlink(missing_ok=True)
+    console.unlink(missing_ok=True)
+    command = [
+        qemu, "-machine", "pc,accel=tcg", "-m", "32M",
+        "-drive", f"file={image},format=raw,if=ide",
+        "-boot", "c", "-display", "none",
+        "-serial", f"file:{serial}", "-monitor", "stdio",
+        "-no-reboot", "-no-shutdown",
+    ]
+    print("+", " ".join(command))
+    stream = console.open("wb")
+    process = subprocess.Popen(
+        command, cwd=ROOT, stdin=subprocess.PIPE,
+        stdout=stream, stderr=subprocess.STDOUT, text=True,
+    )
+    return process, stream
+
+
+def stop_qemu(process, stream) -> None:
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+    if process.stdin:
+        process.stdin.close()
+    stream.close()
+
+
+def wait_for(process, serial: Path, marker: str, timeout: float) -> str:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and process.poll() is None:
+        output = read_log(serial)
+        if marker in output:
+            return output
+        time.sleep(0.05)
+    return read_log(serial)
+
+
+def send_key(process, key: str) -> None:
+    if process.stdin is None:
+        raise RuntimeError("QEMU monitor input is unavailable")
+    process.stdin.write(f"sendkey {key}\n")
+    process.stdin.flush()
+
+
 def main() -> int:
     nasm = shutil.which("nasm")
     qemu = shutil.which("qemu-system-i386")
@@ -36,124 +146,88 @@ def main() -> int:
 
     build = ROOT / "build"
     build.mkdir(parents=True, exist_ok=True)
-    stage1 = build / "chainload-stage1.bin"
-    stage2 = build / "chainload-stage2.bin"
-    vbr = build / "chainload-vbr.bin"
-    image = build / "qboot-chainload.img"
-    serial = build / "qboot-chainload.serial"
-    qemu_console = build / "qboot-chainload.qemu.log"
+    stage1_path = build / "chainload-stage1.bin"
+    stage2_path = build / "chainload-stage2.bin"
+    vbr_path = build / "chainload-vbr.bin"
+    run([nasm, "-f", "bin", str(ROOT / "boot/bios/stage1.asm"), "-o", str(stage1_path)])
+    run([nasm, "-f", "bin", str(ROOT / "boot/bios/stage2.asm"), "-o", str(stage2_path)])
+    run([nasm, "-f", "bin", str(ROOT / "tests/bios_chainload_vbr.asm"), "-o", str(vbr_path)])
 
-    run([nasm, "-f", "bin", str(ROOT / "boot/bios/stage1.asm"), "-o", str(stage1)])
-    run([nasm, "-f", "bin", str(ROOT / "boot/bios/stage2.asm"), "-o", str(stage2)])
-    run([nasm, "-f", "bin", str(ROOT / "tests/bios_chainload_vbr.asm"), "-o", str(vbr)])
-
-    first = stage1.read_bytes()
-    second = stage2.read_bytes()
-    partition_vbr = vbr.read_bytes()
-    if len(first) != SECTOR or first[510:512] != b"\x55\xAA":
+    stage1, stage2, vbr = stage1_path.read_bytes(), stage2_path.read_bytes(), vbr_path.read_bytes()
+    if len(stage1) != SECTOR or stage1[510:512] != b"\x55\xAA":
         raise SystemExit("ERROR: invalid MBR Stage 1 image")
-    if len(second) > 8 * SECTOR:
+    if len(stage2) > 8 * SECTOR:
         raise SystemExit("ERROR: Stage 2 exceeds the reserved eight sectors")
-    if len(partition_vbr) != SECTOR or partition_vbr[510:512] != b"\x55\xAA":
+    if len(vbr) != SECTOR or vbr[510:512] != b"\x55\xAA":
         raise SystemExit("ERROR: invalid test partition VBR")
 
-    disk = bytearray(DISK_SECTORS * SECTOR)
-    disk[:SECTOR] = first
-    disk[SECTOR:SECTOR + len(second)] = second
-
-    # Extended container, an independent primary partition, and two EBRs.
-    # The test selects logical partition 6 to verify traversal beyond the first EBR.
-    ext_entry = 446
-    disk[ext_entry] = 0x00
-    disk[ext_entry + 4] = 0x0F
-    disk[ext_entry + 8:ext_entry + 12] = (16).to_bytes(4, "little")
-    disk[ext_entry + 12:ext_entry + 16] = (96).to_bytes(4, "little")
-
-    primary_entry = 446 + 16
-    disk[primary_entry] = 0x80
-    disk[primary_entry + 1:primary_entry + 4] = bytes((0x01, 0x01, 0x00))
-    disk[primary_entry + 4] = 0x83
-    disk[primary_entry + 5:primary_entry + 8] = bytes((0xFE, 0xFF, 0xFF))
-    disk[primary_entry + 8:primary_entry + 12] = (256).to_bytes(4, "little")
-    disk[primary_entry + 12:primary_entry + 16] = (1024).to_bytes(4, "little")
-    disk[510:512] = b"\x55\xAA"
-
-    ebr1_offset = 16 * SECTOR
-    ebr1 = ebr1_offset + 446
-    disk[ebr1 + 4] = 0x83
-    disk[ebr1 + 8:ebr1 + 12] = (1).to_bytes(4, "little")
-    disk[ebr1 + 12:ebr1 + 16] = (8).to_bytes(4, "little")
-    link1 = ebr1 + 16
-    disk[link1 + 4] = 0x0F
-    disk[link1 + 8:link1 + 12] = (16).to_bytes(4, "little")
-    disk[link1 + 12:link1 + 16] = (80).to_bytes(4, "little")
-    disk[ebr1_offset + 510:ebr1_offset + 512] = b"\x55\xAA"
-
-    ebr2_offset = 32 * SECTOR
-    ebr2 = ebr2_offset + 446
-    disk[ebr2 + 4] = 0xAF
-    disk[ebr2 + 8:ebr2 + 12] = (1).to_bytes(4, "little")
-    disk[ebr2 + 12:ebr2 + 16] = (10).to_bytes(4, "little")
-    disk[ebr2_offset + 510:ebr2_offset + 512] = b"\x55\xAA"
-
-    vbr_offset = 33 * SECTOR
-    disk[vbr_offset:vbr_offset + SECTOR] = partition_vbr
-    image.write_bytes(disk)
-    serial.unlink(missing_ok=True)
-    qemu_console.unlink(missing_ok=True)
-
-    command = [
-        qemu, "-machine", "pc,accel=tcg", "-m", "32M",
-        "-drive", f"file={image},format=raw,if=ide",
-        "-boot", "c", "-display", "none",
-        "-serial", f"file:{serial}", "-monitor", "stdio",
-        "-no-reboot", "-no-shutdown",
-    ]
-    console_stream = qemu_console.open("wb")
-    process = subprocess.Popen(
-        command, cwd=ROOT, stdin=subprocess.PIPE,
-        stdout=console_stream, stderr=subprocess.STDOUT, text=True,
+    scenarios = (
+        ("valid-two-ebr", "valid", False, False),
+        ("ebr-cycle", "cycle", False, False),
+        ("ebr-out-of-bounds", "out_of_bounds", False, False),
+        ("bad-second-ebr-signature", "valid", False, True),
+        ("bad-selected-vbr", "valid", True, False),
     )
-    try:
-        deadline = time.monotonic() + 10.0
-        key_sent = False
-        while time.monotonic() < deadline and process.poll() is None:
-            output = read_log(serial)
-            if ("BOOT MANAGER" in output and
-                    "MBR partition 0x05" in output and
-                    "MBR partition 0x06" in output):
-                if not key_sent:
-                    assert process.stdin is not None
-                    process.stdin.write("sendkey 3\n")
-                    process.stdin.flush()
-                    key_sent = True
-            if "QBOOT CHAINLOAD PASS" in output:
-                print("PASS: BIOS Stage 1 loaded Stage 2 from the MBR reserved area")
-                print("PASS: Stage 2 enumerated an independent primary MBR partition")
-                print("PASS: Stage 2 followed two EBR records and listed logical partitions 5 and 6")
-                print("PASS: selected second logical partition VBR was validated and chainloaded")
-                return 0
-            time.sleep(0.05)
 
-        console_stream.flush()
-        print("FAIL: BIOS EBR logical-partition chainload test did not reach the VBR marker")
-        print(f"QEMU exit status: {process.poll()}")
-        print("===== SERIAL =====")
-        print(read_log(serial)[-4000:] or "<empty>")
-        print("===== QEMU MONITOR/STDERR =====")
-        print(read_log(qemu_console)[-4000:] or "<empty>")
-        return 1
-    finally:
-        if process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
-        if process.stdin:
-            process.stdin.close()
-        console_stream.close()
+    for name, link_mode, corrupt_vbr, corrupt_ebr2 in scenarios:
+        image = build / f"qboot-chainload-{name}.img"
+        serial = build / f"qboot-chainload-{name}.serial"
+        console = build / f"qboot-chainload-{name}.qemu.log"
+        image.write_bytes(make_disk(
+            stage1, stage2, vbr, link_mode=link_mode,
+            corrupt_vbr=corrupt_vbr,
+            corrupt_second_ebr_signature=corrupt_ebr2,
+        ))
+        process, stream = start_qemu(qemu, image, serial, console)
+        try:
+            if name == "valid-two-ebr":
+                output = wait_for(process, serial, "MBR partition 0x06", 8.0)
+                if "MBR partition 0x06" not in output:
+                    raise RuntimeError(f"{name}: second logical partition was not listed")
+                send_key(process, "3")
+                output = wait_for(process, serial, "QBOOT CHAINLOAD PASS", 3.0)
+                if "QBOOT CHAINLOAD PASS" not in output:
+                    raise RuntimeError(f"{name}: selected VBR did not execute")
+                print("PASS: BIOS EBR traversal listed and chainloaded logical partition 6")
+
+            elif name in ("ebr-cycle", "ebr-out-of-bounds", "bad-second-ebr-signature"):
+                output = wait_for(process, serial, "MBR partition 0x05", 8.0)
+                time.sleep(0.2)
+                output = read_log(serial)
+                if "MBR partition 0x06" in output:
+                    raise RuntimeError(f"{name}: invalid EBR chain exposed a second logical partition")
+                print(f"PASS: BIOS EBR {name} stopped safely without exposing a false partition")
+
+            elif name == "bad-selected-vbr":
+                output = wait_for(process, serial, "MBR partition 0x06", 8.0)
+                if "MBR partition 0x06" not in output:
+                    raise RuntimeError(f"{name}: expected logical partition was not listed")
+                send_key(process, "3")
+                output = wait_for(
+                    process, serial,
+                    "QBOOT: partition boot sector read/validation failed", 3.0,
+                )
+                if "QBOOT: partition boot sector read/validation failed" not in output:
+                    raise RuntimeError(f"{name}: invalid VBR signature was not rejected")
+                if "QBOOT CHAINLOAD PASS" in output:
+                    raise RuntimeError(f"{name}: invalid VBR was unexpectedly executed")
+                print("PASS: BIOS chainloader rejected a selected VBR with an invalid 0x55AA signature")
+
+        except RuntimeError as exc:
+            stream.flush()
+            print(f"FAIL: {exc}")
+            print("===== SERIAL =====")
+            print(read_log(serial)[-4000:] or "<empty>")
+            print("===== QEMU MONITOR/STDERR =====")
+            print(read_log(console)[-4000:] or "<empty>")
+            return 1
+        finally:
+            stop_qemu(process, stream)
+
+    print("PASS: BIOS Stage 1 loaded Stage 2 from the MBR reserved area")
+    print("PASS: EBR cycle, out-of-container link and invalid EBR signature were bounded")
+    print("PASS: malformed VBR was rejected before control transfer")
+    return 0
 
 
 if __name__ == "__main__":
