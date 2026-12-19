@@ -42,6 +42,7 @@ typedef struct {
     uint64_t attributes;
     uint8_t mbr_type;
     uint8_t scheme;
+    uint32_t partition_number; /* 1-based GPT/MBR table index; logical MBR starts at 5. */
 } qboot_partition;
 
 typedef struct {

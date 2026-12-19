@@ -223,6 +223,7 @@ static int scan_gpt_at(const qboot_partition_disk *disk,
         part.last_lba = last;
         part.attributes = le64(entry + 48);
         part.scheme = QBOOT_PART_SCHEME_GPT;
+        part.partition_number = i + 1u;
         result = append_partition(table, &part);
         if (result != QBOOT_PART_OK)
             return result;
@@ -265,13 +266,15 @@ static int valid_mbr_status(uint8_t status) {
 }
 
 static int append_mbr_partition(qboot_partition_table *table, uint8_t type,
-                                uint64_t first, uint64_t last) {
+                                uint64_t first, uint64_t last,
+                                uint32_t partition_number) {
     qboot_partition part;
     memset(&part, 0, sizeof(part));
     part.first_lba = first;
     part.last_lba = last;
     part.mbr_type = type;
     part.scheme = QBOOT_PART_SCHEME_MBR;
+    part.partition_number = partition_number;
     return append_partition(table, &part);
 }
 
@@ -283,6 +286,7 @@ static int scan_ebr_chain(const qboot_partition_disk *disk,
     uint64_t visited[MBR_MAX_EBR_DEPTH];
     uint8_t sector[512];
     unsigned depth;
+    uint32_t logical_partition_number = 5u;
 
     for (depth = 0; depth < MBR_MAX_EBR_DEPTH; ++depth) {
         uint64_t sector_offset;
@@ -321,9 +325,11 @@ static int scan_ebr_chain(const qboot_partition_disk *disk,
                 last > ext_last || last >= disk_blocks)
                 return QBOOT_PART_E_INVALID;
             {
-                int result = append_mbr_partition(table, type, first, last);
+                int result = append_mbr_partition(
+                    table, type, first, last, logical_partition_number);
                 if (result != QBOOT_PART_OK)
                     return result;
+                ++logical_partition_number;
             }
         }
 
@@ -383,7 +389,7 @@ static int scan_mbr(const qboot_partition_disk *disk,
             continue;
         }
         {
-            int result = append_mbr_partition(table, type, first, last);
+            int result = append_mbr_partition(table, type, first, last, i + 1u);
             if (result != QBOOT_PART_OK)
                 return result;
         }

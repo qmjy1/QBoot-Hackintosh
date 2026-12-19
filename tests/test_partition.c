@@ -131,6 +131,7 @@ int main(void) {
     assert(table.count == 1);
     assert(table.entries[0].first_lba == 40);
     assert(table.entries[0].last_lba == 90);
+    assert(table.entries[0].partition_number == 1);
     assert(qboot_partition_is_apple_hfs(&table.entries[0]));
 
     make_backup_gpt();
@@ -165,6 +166,7 @@ int main(void) {
     assert(table.scheme == QBOOT_PART_SCHEME_MBR);
     assert(table.count == 1);
     assert(table.entries[0].mbr_type == 0xAF);
+    assert(table.entries[0].partition_number == 1);
     assert(qboot_partition_is_apple_hfs(&table.entries[0]));
 
     make_extended_mbr();
@@ -181,6 +183,8 @@ int main(void) {
     assert(table.scheme == QBOOT_PART_SCHEME_MBR && table.count == 2);
     assert(table.entries[0].first_lba == 17 && table.entries[0].last_lba == 24);
     assert(table.entries[1].first_lba == 33 && table.entries[1].last_lba == 42);
+    assert(table.entries[0].partition_number == 5);
+    assert(table.entries[1].partition_number == 6);
     assert(qboot_partition_is_apple_hfs(&table.entries[0]));
 
     make_mbr();
