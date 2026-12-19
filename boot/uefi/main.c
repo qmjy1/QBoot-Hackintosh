@@ -242,6 +242,11 @@ static u16 read_le16(const u8 *p) {
     return (u16)((u16)p[0] | ((u16)p[1] << 8));
 }
 
+static u32 read_le32(const u8 *p) {
+    return (u32)p[0] | ((u32)p[1] << 8) |
+           ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+
 static void write_le16(u8 *p, u16 value) {
     p[0] = (u8)value;
     p[1] = (u8)(value >> 8);
@@ -412,7 +417,7 @@ static EFI_STATUS build_boot_device_path(
             read_le16(last_node + 2u) != 42u ||
             read_le32(last_node + 4u) == 0u)
             return (EFI_STATUS)2;
-        if (last_node[40] == 1u && read_le32(last_node + 4u) > 4u)
+        if (last_node[40] == (u8)1u && read_le32(last_node + 4u) > 4u)
             return (EFI_STATUS)3;
     } else {
         if (!entry->HasPartitionInfo || !entry->Partition.partition_number)
@@ -606,7 +611,7 @@ static int add_hfs_entry(
     print(st, L"  Found Intel OS X loader: disk ");
     print_u32(st, disk_number);
     print(st, L", partition ");
-    print_u32(st, partition_number);
+    print_u32(st, entry->PartitionNumber);
     print(st, L"\r\n");
     return 1;
 }
