@@ -120,7 +120,7 @@ dap:
  dw 0
  dw 0x0800
  dq 1
-times 446-($-$) db 0
+times 446-($-$$) db 0
 ; Leave bytes 446..509 for the MBR partition table.
 times 64 db 0
 dw 0xAA55
