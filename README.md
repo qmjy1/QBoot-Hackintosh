@@ -1,29 +1,30 @@
 # QBoot-Hackintosh
 
-An independent, lightweight boot manager project for Intel Macs and compatible x86 PCs.
+An independent, lightweight boot manager for Intel Macs and compatible x86 PCs.
 
-> **Status:** Experimental Phase 1/2 engineering prototypes. The repository now has a two-stage Legacy BIOS path, buildable UEFI IA32/x86_64 applications, a host-tested read-only HFS+ catalog reader, and a CRC-checked MBR/GPT partition parser. **No macOS release is currently claimed to boot.**
+> **Status:** Experimental Phase 1/2 prototypes. The repository contains a two-stage Legacy BIOS loader, UEFI IA32/x86_64 applications, GPT/MBR partition discovery, a read-only HFS+/HFSX reader and a UEFI boot.efi discovery/launch path. **No Mac OS X release is currently certified or claimed to boot.**
 
-QBoot is a boot manager, not an operating system, desktop, PE environment or disk maintenance suite. Its intended job is to discover boot choices, present a minimal menu, load a selected boot chain and transfer control safely.
+QBoot is a boot manager, not an operating system, desktop, PE environment or disk maintenance suite. Its purpose is to discover boot choices, present a clear menu, load the selected boot chain and transfer control without modifying user data.
 
-## Implemented prototypes
+## Current implementation
 
 ### Legacy BIOS
-- Stage 1 is a 512-byte boot sector and keeps its own instruction path within the original 8086 instruction set.
-- Stage 1 loads eight reserved sectors for Stage 2 using INT 13h Extensions (EDD), with a CHS fallback for floppy-class BIOS drives.
-- Stage 2 runs in real mode, performs a guarded 386/CPUID probe, reports long-mode capability when exposed, and collects an E820 memory map with an INT 12h fallback.
-- Stage 2 recognizes MBR and primary GPT signatures for basic disk-label discovery. It does not yet enumerate all partitions or chainload them.
-- QEMU serial smoke tests verify that Stage 1 enters Stage 2 and reaches the menu.
+- Stage 1 is a 512-byte boot sector and uses the original 8086 instruction set.
+- Stage 1 loads eight reserved sectors to physical address 0x8000 using INT 13h Extensions (EDD); floppy-class BIOS systems can use a CHS fallback.
+- Stage 2 performs guarded 386/CPUID capability checks, reports long-mode support, collects up to 32 E820 entries with an INT 12h fallback, and recognizes MBR/GPT signatures.
+- It is still a diagnostic shell: it does not enumerate BIOS partitions or chainload an OS.
 
-### UEFI
-- Freestanding UEFI IA32 and x86_64 PE/COFF applications are built independently.
-- The current UEFI prototype displays a text-mode shell and enumerates Block I/O handles.
-- It does not yet locate HFS+ volumes through UEFI, load Apple boot.efi, or call LoadImage/StartImage.
+### UEFI IA32 and x86_64
+- Separate freestanding PE/COFF EFI applications are built and checked for the expected PE machine type and EFI_APPLICATION subsystem.
+- The application enumerates UEFI Block I/O handles, validates a primary GPT or MBR partition table, identifies Apple_HFS partitions, and searches HFS+/HFSX volumes for /System/Library/CoreServices/boot.efi.
+- A keyboard menu can pass a selected image buffer to UEFI LoadImage and StartImage.
+- The image is currently supplied from memory with a null device path. Apple boot loaders may depend on a volume device path, loaded-image device handle, firmware variables or Apple-specific environment. The launch path is not yet validated on real Intel Mac firmware or against any OS X release.
 
-### HFS+
-- A portable, read-only HFS+/HFSX volume reader validates the volume header, reads the catalog B-tree leaf chain, locates /System/Library/CoreServices/boot.efi, and reads its data fork.
-- Host tests use a synthetic HFS+ image. The reader currently supports the first eight fork extents and an ASCII exact-match path only; extents-overflow traversal, full Unicode case folding, HFS wrappers, journal replay and live-disk integration are not implemented.
-- Finding boot.efi is discovery evidence, not proof that the firmware can load it or that macOS will boot.\n\n### Partition discovery core\n- A portable read-only parser validates MBR signatures, GPT header CRCs and GPT entry-array CRCs.\n- It recognizes Apple_HFS GPT partition GUIDs and legacy MBR type 0xAF.\n- The parser is host-tested but has not yet been connected to BIOS or UEFI live block-device discovery.
+### Partition and HFS+ core
+- The read-only partition parser validates GPT header and partition-array CRCs, recognizes Apple_HFS GPT GUIDs and legacy MBR type 0xAF.
+- The HFS+ reader validates HFS+ v4 / HFSX v5 volume headers, reads the catalog B-tree leaf chain, finds the exact ASCII path to boot.efi, and reads its data fork.
+- The test suite includes synthetic HFS+/HFSX volumes, a file read crossing two extents, GPT CRC validation and MBR/GPT Apple_HFS discovery.
+- The parser currently supports the first eight inline extents only. Extents-overflow traversal, full Unicode case folding, HFS wrapper handling and journal replay remain incomplete. These core modules are connected to UEFI Block I/O; they are not connected to the BIOS path.
 
 ## Build and test
 
@@ -43,47 +44,38 @@ Artifacts are written under build/:
 - uefi/ia32/BOOTIA32.EFI
 - uefi/x86_64/BOOTX64.EFI
 
-Do not write these prototype images to a real disk or overwrite an existing boot sector.
+Do not write these prototypes to a real disk or overwrite an existing boot sector.
 
-## Four phases
+## Phases
 
-1. **Phase 1 — Foundation:** BIOS and UEFI firmware entry, safe CPU detection, memory/device discovery, boot selection and handoff.
-2. **Phase 2 — Classic Intel OS X:** investigate and validate Intel Mac OS X 10.4–10.9, including historical EFI behavior, HFS+ and version-specific boot handoff.
-3. **Phase 3 — Later macOS:** validated later Intel macOS support; investigate APFS, ACPI, SMBIOS, NVRAM and extension-loading integration.
-4. **Phase 4 — Independent product:** independent configuration, refined graphical UI, system discovery, diagnostics, security review and release engineering.
+1. **Phase 1 — Foundation:** reliable BIOS/UEFI entry, CPU and memory discovery, boot selection and tested handoff.
+2. **Phase 2 — Classic Intel OS X:** validate Intel Mac OS X 10.4–10.9 discovery and release-specific EFI handoff.
+3. **Phase 3 — Later macOS:** later Intel macOS, APFS, ACPI, SMBIOS, NVRAM and extension-loading integration.
+4. **Phase 4 — Independent product:** refined graphical UI, independent configuration, diagnostics, security review and release engineering.
 
-A phase is complete only when its exit criteria have reproducible test evidence. The current prototypes advance Phase 1 and Phase 2 but do not complete either phase.
+The current implementation advances Phase 1 and Phase 2 but **does not complete either phase**. See docs/ROADMAP.md and docs/PHASE2-BOOT-MATRIX.md for remaining acceptance requirements.
 
-## Architecture scope
+## Compatibility principles
 
-- x86 16-bit BIOS bootstrap, guarded 32-bit operations and x86_64.
-- UEFI IA32 and UEFI x86_64 are separate firmware targets.
-- Intel Macs and generic PCs require separate hardware/firmware validation.
-- Apple Silicon requires a separate ARM64 and platform-security feasibility study.
-- PowerPC is outside the initial x86 project scope.
-
-**Important:** Running QBoot on an old x86 CPU does not mean that CPU can run macOS. CPU architecture, firmware, kernel requirements, graphics and drivers must be validated separately for each OS release.
+- QBoot's own CPU requirements are not the same as the selected OS's kernel requirements. An 8086-compatible Stage 1 does not mean that an 8086 can run macOS.
+- CPUID, protected mode, long mode and later instruction features must never be assumed before detection.
+- Graphics are optional; text mode remains the fallback.
+- Compatibility claims require reproducible evidence for a specific CPU, firmware, Mac model and OS release.
+- No existing bootloader, partition or firmware variable is overwritten without explicit consent.
+- Apple Silicon and PowerPC are outside this x86 implementation.
 
 ## Project layout
 
 ~~~text
 boot/       BIOS stages and UEFI applications
-core/       portable boot-manager and filesystem logic
+core/       portable memory, partition and filesystem logic
+include/    freestanding interfaces
 tests/      host and emulator regression tests
 tools/      build and validation utilities
 docs/       architecture, roadmap and compatibility records
-.github/    CI workflows
+.github/    CI workflow
 ~~~
-
-## Principles
-
-1. Compatibility claims require reproducible evidence.
-2. Early code never assumes CPUID, protected mode, long mode, SSE, SSE2 or AVX without detection.
-3. Graphics are optional; text mode remains available.
-4. No existing bootloader or firmware variable is overwritten without explicit consent.
-5. QBoot stays focused on boot selection and handoff.
-6. Respect third-party licenses, Apple software licensing and platform security requirements.
 
 ## License
 
-No project-wide license has been granted yet. All rights are reserved until a license is selected. Third-party components retain their own licenses.
+No project-wide license has been granted. All rights are reserved until a license is selected. Third-party components retain their own licenses.

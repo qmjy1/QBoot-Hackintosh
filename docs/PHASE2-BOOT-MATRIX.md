@@ -2,47 +2,57 @@
 
 ## Common boot-chain facts
 
-On Intel Macs, the native path uses EFI to locate and launch Apple's boot.efi, conventionally at:
+On Intel Macs, the native firmware path is EFI loading Apple's boot.efi, commonly at:
 
 /System/Library/CoreServices/boot.efi
 
-A BIOS/CSM path is different. Historical Intel Mac firmware used an Apple-specific EFI component to start BIOS-based operating systems; this should not be treated as a generic method for executing Apple's EFI loader from a PC BIOS.
+A BIOS/CSM boot route is different. Historical Apple firmware included a compatibility path for BIOS-mode operating systems. It should not be treated as a generic way to execute Apple's EFI loader from a PC BIOS.
 
-HFS+ stores its volume header 1024 bytes from the start of the volume. The catalog is a B-tree. Catalog records identify files and directories using a parent directory ID and a Unicode name; file records include data-fork metadata. The first eight extents are stored in the fork record, with further extents in the extents-overflow file.
+HFS+ stores the volume header 1024 bytes from the start of the volume. The catalog is a B-tree. Catalog keys contain a parent directory ID and a Unicode name; file records include data-fork metadata. Each ForkData record stores up to eight inline extents; further extents are described by the extents-overflow B-tree.
 
 ## Release investigation matrix
 
 | Release | Key investigation | Required QBoot validation |
 |---|---|---|
-| 10.4 Tiger (Intel) | Original Intel Mac EFI generation; installer media and loader behavior differ from later releases | Locate boot.efi; validate EFI image format and machine type; test on a supported Intel Mac model |
-| 10.5 Leopard (Intel) | Intel EFI startup and model-specific loader behavior | Validate boot.efi load and handoff; record kernel architecture and firmware details |
-| 10.6 Snow Leopard | Mixed 32/64-bit kernel ecosystem | Test loader and kernel handoff separately for supported kernel modes |
-| 10.7 Lion | Installer and Recovery volume discovery become important | Enumerate base and Recovery volumes; validate loader selection and handoff |
-| 10.8 Mountain Lion | Later EFI and boot-cache behavior | Validate boot.efi, boot cache and kernel handoff |
-| 10.9 Mavericks | Later classic Intel release in this phase | Validate installer, Recovery and installed-system paths independently |
+| 10.4 Tiger (Intel) | Early Intel Mac EFI generation and media differences | Find boot.efi; inspect PE machine; test handoff on a supported Mac |
+| 10.5 Leopard (Intel) | Intel EFI startup and model-specific loader behavior | Validate firmware LoadImage and StartImage; record model/firmware |
+| 10.6 Snow Leopard | 32-bit and 64-bit kernel selection | Test boot.efi and kernel handoff separately for each kernel mode |
+| 10.7 Lion | Installer and Recovery layouts | Discover installed, installer and Recovery volumes independently |
+| 10.8 Mountain Lion | Boot cache and release-specific loader behavior | Test the loader, cache and kernel handoff |
+| 10.9 Mavericks | Latest release in this phase | Test installed, installer and Recovery paths separately |
 
-This table is a test plan, not a statement that the current implementation supports these releases. Actual requirements must be filled from legally obtained media and recorded test runs.
+This is an acceptance plan, not a statement that the current code supports those releases.
 
-## Partition discovery boundary\n\nThe portable partition core validates the primary GPT header checksum and full partition-array checksum before exposing entries. It recognizes the Apple_HFS partition type GUID and legacy MBR type 0xAF. Backup GPT recovery, extended MBR/logical partitions and firmware-device integration remain future work.\n\n## Implemented parser boundary
+## Implemented partition discovery
 
-The current portable reader is read-only. It:
-1. Validates an HFS+ or HFSX volume header and allocation geometry.
+The portable parser validates the primary GPT header checksum and full partition-entry-array checksum before exposing entries. It recognizes the Apple_HFS partition type GUID and legacy MBR type 0xAF. It is connected to UEFI Block I/O. Backup GPT recovery, extended/logical MBR partitions and BIOS integration remain future work.
+
+## Implemented HFS+ parser boundary
+
+The current reader is read-only and supports synthetic HFS+ v4/HFSX v5 volumes. It:
+1. Validates the volume header, allocation geometry and volume bounds.
 2. Reads the catalog B-tree header and follows linked leaf nodes.
 3. Locates the exact ASCII path /System/Library/CoreServices/boot.efi.
-4. Exposes the file's data fork through the first eight extents.
+4. Reads the file's data fork through the first eight inline extents.
 
-It does not yet read extents-overflow records, fully implement Apple's Unicode case-folding rules, handle HFS wrappers, replay journals, detect APFS, mount live firmware devices or execute the discovered EFI image.
+The reader does not yet implement extents-overflow B-tree traversal, full Unicode/case-folding, HFS wrappers or journal replay. It is single-threaded and uses static catalog scratch storage. APFS is outside Phase 2.
+
+## UEFI launch integration
+
+The UEFI application now enumerates Block I/O, parses partitions, scans Apple_HFS candidates and presents a menu for volumes containing boot.efi. When selected, it copies the data fork to an EFI pool and invokes LoadImage and StartImage.
+
+The current call supplies the image from memory and passes a null device path. Apple loaders may need an actual volume device path, a matching loaded-image device handle, firmware variables or additional Apple-specific context. No Apple boot.efi version has been tested with this launch path.
 
 ## Release acceptance checklist
 
-For every release and every hardware class, capture:
+For every release and hardware class, capture:
 - Exact product release, build number and media source.
 - Exact Mac model or PC motherboard, CPU and chipset.
-- Firmware mode/version and boot policy.
+- Firmware mode/version, Secure Boot status and boot policy.
 - Partition table, filesystem and volume layout.
 - boot.efi path, PE/COFF machine type and image validation result.
 - Whether firmware loaded the image, whether it returned, and the last visible boot milestone.
-- Kernel architecture, required CPU features and failure logs.
+- Kernel architecture, CPU requirements and complete failure logs.
 - Separate results for installed system, installer and Recovery.
 
-A synthetic test image proves parser behavior only. It cannot substitute for testing Apple's bootloader, operating-system licensing requirements or physical Intel Mac firmware.
+Synthetic parser tests and successful PE builds do not substitute for testing genuine Apple volumes, firmware LoadImage/StartImage behavior or physical Intel Mac systems.

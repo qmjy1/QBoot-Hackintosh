@@ -9,53 +9,59 @@ QBoot-Hackintosh is a boot manager. It discovers boot choices, presents selectio
 ### Legacy BIOS
 
 - BIOS loads the first sector at physical address 0x7C00 and supplies the boot drive in DL.
-- Stage 1 keeps its instructions within the original 8086 instruction set, initializes a known real-mode stack, saves DL, and loads eight sectors beginning at LBA 1 to physical address 0x8000.
-- INT 13h Extensions (EDD) is preferred. CHS fallback is restricted to floppy-class drives; a hard disk without EDD fails closed rather than relying on guessed geometry.
-- Stage 2 remains in real mode. A FLAGS-based guard precedes 386-specific instructions. CPUID is used only after checking EFLAGS.ID.
-- Stage 2 records up to 32 E820 entries at 0x5000; INT 12h is the fallback for older BIOS environments. MBR and GPT primary signatures are recognized, but partition entries are not yet enumerated.
-- The real-mode menu is diagnostic only. No partition boot sector is executed.
+- Stage 1 stays within the original 8086 instruction set, initializes a real-mode stack, saves DL, and loads eight sectors beginning at LBA 1 to physical address 0x8000.
+- INT 13h Extensions (EDD) is preferred. CHS fallback is limited to floppy-class drives; hard disks without EDD fail closed rather than using guessed geometry.
+- Stage 2 stays in real mode. A FLAGS-based guard precedes 386-specific instructions. CPUID executes only after checking EFLAGS.ID.
+- Stage 2 records up to 32 E820 entries at 0x5000, with INT 12h as the early-BIOS fallback. It recognizes MBR and primary GPT signatures, but does not yet enumerate BIOS partitions or chainload them.
+- The BIOS menu is diagnostic only. It does not modify disks or start an operating system.
 
-### UEFI
+### UEFI IA32 and x86_64
 
-- IA32 and x86_64 applications are compiled as separate PE/COFF EFI applications.
-- The prototype uses UEFI text input/output and enumerates handles that expose Block I/O.
-- UEFI filesystem protocols, HFS+ integration, LoadImage/StartImage and ExitBootServices handoff are not implemented yet.
-- Building a valid EFI application is not evidence that a specific firmware can execute it.
+- IA32 and x86_64 are separate freestanding PE/COFF EFI applications.
+- The application enumerates Block I/O handles. The adapter reads logical blocks through an aligned bounded scratch buffer.
+- The portable partition parser validates a primary GPT header and the complete partition-entry-array CRC, or enumerates primary MBR entries. It recognizes Apple_HFS GPT GUIDs and legacy MBR type 0xAF.
+- Apple_HFS partition candidates are passed to the read-only HFS+ reader. The menu lists volumes where the expected CoreServices/boot.efi path is found.
+- Selecting a candidate reads the file data fork into an EFI pool and calls LoadImage followed by StartImage. If the image returns, QBoot reports the status and unloads the child image.
+- Current LoadImage uses a memory buffer and a null device path. Some Apple loaders may require a real volume device path, loaded-image device handle, Apple-specific variables or other firmware state. This is a prototype call path, not a verified Apple boot path.
+- QBoot retains Boot Services for the child EFI application handoff. It does not directly enter a macOS kernel or implement an ExitBootServices kernel handoff.
 
 ## Portable core
 
 ### Partition tables
 
-The partition module parses MBR primary entries and primary GPT tables through a read-only byte-range callback. GPT header CRC and the complete partition-entry-array CRC are validated before any entry is exposed. Apple_HFS GPT GUID and legacy MBR type 0xAF are recognized. The module is host-tested but is not yet wired to BIOS/UEFI live disk adapters; backup GPT headers and extended MBR/logical partitions are not handled.
+The partition module parses primary MBR entries and primary GPT tables through a read-only byte-range callback. GPT header CRC and the complete partition-entry-array CRC are checked before partitions are exposed. Apple_HFS GPT GUID and legacy MBR type 0xAF are recognized. Backup GPT recovery, extended MBR/logical partitions and partition-overlap checks are not implemented. The parser is connected to UEFI Block I/O but not to the BIOS path.
 
-The HFS+ reader is independent of firmware. Its storage contract is a read-only byte-range callback, allowing later adapters to use BIOS EDD, UEFI Block I/O or host test images.
+### HFS+ / HFSX
 
-The reader currently:
-- Validates HFS+ (H+) and HFSX (HX) volume signatures, allocation block size and volume bounds.
-- Reads the catalog B-tree header and walks its linked leaf nodes.
-- Finds the exact ASCII path /System/Library/CoreServices/boot.efi.
-- Reads the file data fork through the first eight extents.
+The HFS+ reader is firmware-independent. Its storage contract is a read-only byte-range callback.
 
-It currently returns QBOOT_HFS_E_UNSUPPORTED when a required fork depends on extents-overflow records. Full HFS+ Unicode case-folding, HFS wrapper traversal, journal replay, APFS and live firmware block-device integration are not implemented. No volume is modified.
+It currently:
+- Validates HFS+ version 4 and HFSX version 5 volume headers, allocation block size and volume bounds.
+- Reads the catalog B-tree header and follows linked leaf nodes.
+- Locates the exact ASCII path /System/Library/CoreServices/boot.efi.
+- Reads the file data fork through the first eight inline extents.
+- Returns an explicit unsupported result if the file requires extents-overflow records.
 
-## CPU compatibility policy
+Not yet implemented: full Unicode/case-folding comparisons, extents-overflow B-tree traversal, HFS wrapper support, HFS journal replay, APFS, and a live BIOS block-device adapter. Catalog scratch storage is static, so this parser is single-threaded and non-reentrant.
 
-The earliest BIOS sector uses 8086-compatible instructions. Later CPU-specific instructions are guarded by a real-mode FLAGS probe; CPUID is checked through EFLAGS.ID before executing it. These are code-level safeguards, not verified support for physical 8086/286/386/486 systems. The BIOS E820 interface itself is a later firmware service and is not expected on early 8086-era BIOS implementations.
+## CPU compatibility
 
-A CPU that can run QBoot may still be unable to run a selected macOS kernel. Kernel architecture, required CPU features and firmware support are separate compatibility dimensions.
+The earliest BIOS sector uses 8086-compatible instructions. Later instructions are guarded by a real-mode FLAGS probe; CPUID is checked through EFLAGS.ID before execution. These are code-level safeguards, not proof of operation on physical 8086/286/386/486 hardware. EDD and E820 are later BIOS services and are not expected on all early BIOS implementations.
 
-## Classic Intel Mac OS X boot path
+A CPU that can run QBoot may still be unable to run a selected macOS kernel. The firmware path, kernel architecture, CPU feature requirements and drivers must be assessed independently for each OS release.
 
-The normal Intel Mac path uses EFI to locate and launch Apple's boot.efi, conventionally at /System/Library/CoreServices/boot.efi. Historical Apple BIOS/CSM compatibility behavior is a different route and is not equivalent to directly executing the EFI loader from a generic PC BIOS. QBoot must not conflate a BIOS chainload with an EFI boot.efi handoff.
+## Classic Intel Mac OS X path
 
-HFS+ volume discovery, the presence of boot.efi, successful EFI image loading, successful handoff and a usable macOS boot are separate milestones.
+The native Intel Mac path uses EFI to locate and launch Apple's boot.efi, commonly at /System/Library/CoreServices/boot.efi. Historical Apple BIOS/CSM compatibility is a different route; generic PC BIOS cannot directly execute an EFI image. QBoot must not conflate BIOS MBR chainloading with EFI boot.efi handoff.
+
+Finding an HFS+ volume, finding boot.efi, validating its PE/COFF image, firmware LoadImage, successful StartImage handoff and a usable OS boot are separate milestones.
 
 ## Compatibility terminology
 
 - **Detected:** a disk, partition or OS candidate was identified.
-- **Loadable:** required files were read and validated.
-- **Handoff tested:** control transferred to the next boot component.
-- **Boot tested:** the OS reached a defined milestone.
+- **Loadable:** required files were read and structurally validated.
+- **Handoff tested:** control transferred to the next boot component on a stated firmware.
+- **Boot tested:** the OS reached a defined boot milestone.
 - **Working:** the OS reached a documented usable state on stated hardware.
 
 These terms must not be conflated.

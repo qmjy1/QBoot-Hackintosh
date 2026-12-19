@@ -2,46 +2,56 @@
 
 ## Phase 1 — Foundation
 
-**Goal:** establish reliable firmware entry paths and a minimal boot-manager shell.
+**Goal:** provide reliable firmware entry paths, basic platform discovery, a boot menu and safe handoff.
 
 - [x] Define the Legacy BIOS Stage 1 execution contract.
-- [x] Implement a 512-byte 8086-instruction-set Stage 1 prototype.
-- [x] Implement a two-stage BIOS loader with EDD and floppy CHS fallback.
-- [x] Add guarded 386/CPUID probing and long-mode capability reporting.
-- [x] Collect BIOS E820 memory-map entries with INT 12h fallback.
-- [x] Add MBR/GPT signature recognition in the BIOS prototype.\n- [x] Add a portable read-only MBR/GPT parser with header and entry-array CRC validation.\n- [x] Recognize Apple_HFS GPT and legacy MBR 0xAF partition types.
-- [x] Build UEFI IA32 and x86_64 text-mode applications.
-- [x] Enumerate UEFI Block I/O handles in the prototype.
-- [x] Add host and QEMU regression tests plus CI artifacts.
-- [ ] Integrate the portable partition parser with BIOS and UEFI live block-device adapters.\n- [ ] Detect supported filesystems from enumerated partitions on both firmware paths.
-- [ ] Add a validated, configurable boot-entry model and selection UI.
-- [ ] Implement safe BIOS chainload and UEFI LoadImage/StartImage handoff.
-- [ ] Complete firmware memory-map collection and ExitBootServices handoff for UEFI.
-- [ ] Test CPU guards on real pre-386, 386, 486 and modern hardware.
+- [x] Implement a 512-byte Stage 1 using 8086-compatible instructions.
+- [x] Load a second stage via EDD with a floppy CHS fallback.
+- [x] Add guarded pre-386/386+ and CPUID/long-mode checks.
+- [x] Collect BIOS E820 memory entries with an INT 12h fallback.
+- [x] Recognize MBR and primary GPT signatures in the BIOS stage.
+- [x] Build UEFI IA32 and x86_64 PE/COFF applications.
+- [x] Enumerate UEFI Block I/O devices.
+- [x] Add a read-only MBR/GPT parser with primary GPT CRC checks.
+- [x] Add BIOS QEMU and portable host regression tests.
+- [x] Connect UEFI Block I/O to partition and HFS+ discovery.
+- [x] Add a UEFI keyboard menu and LoadImage/StartImage call path.
+- [ ] Enumerate BIOS partitions and implement a bounded, safe legacy chainload path.
+- [ ] Validate UEFI boot menu and Block I/O behavior on actual IA32 and x86_64 firmware.
+- [ ] Provide and validate the appropriate device path and loaded-image context for child EFI applications.
+- [ ] Test CPU fallback behavior on physical pre-386, 386, 486 and modern systems.
+- [ ] Perform memory-map, error-path, malformed-media and security testing on supported firmware.
 
-**Current limitation:** BIOS Stage 2 is still a diagnostic real-mode shell. UEFI is a buildable text application and Block I/O enumerator, not a complete loader. No real hardware has been validated.
+**Current evidence:** GitHub Actions verifies the 512-byte BIOS sector, BIOS Stage 1→Stage 2 boot in QEMU, firmware memory reporting, host HFS+/GPT tests, and builds both EFI architectures. It does not exercise EFI firmware at runtime or prove physical-hardware compatibility.
+
+**Exit criteria:** documented physical or firmware-emulator boot to the menu on each claimed BIOS/UEFI target, safe failure paths, and a reviewed handoff contract with reproducible test evidence.
 
 ## Phase 2 — Classic Intel Mac OS X (10.4–10.9)
 
-**Goal:** discover classic Intel Mac OS X installations and validate release-specific handoff.
+**Goal:** discover classic Intel OS X installations and validate each release's boot path.
 
-- [x] Record the common Intel Mac EFI boot path and distinguish it from BIOS/CSM boot.
-- [x] Document the HFS+ volume-header, catalog B-tree and file-fork/extent structures.
-- [x] Implement a read-only HFS+/HFSX volume-header and catalog-leaf prototype.
-- [x] Locate /System/Library/CoreServices/boot.efi in a synthetic HFS+ test volume.\n- [x] Discover Apple_HFS partition types in validated GPT/MBR tables.
-- [ ] Integrate Apple_HFS partition discovery with BIOS and UEFI disk adapters.
-- [ ] Add extents-overflow B-tree support and complete HFS+ Unicode comparison.
-- [ ] Integrate the HFS+ reader with BIOS/UEFI block-device interfaces.
-- [ ] Validate Intel Mac OS X 10.4, 10.5, 10.6, 10.7, 10.8 and 10.9 boot.efi handoff separately.
-- [ ] Test legally obtained installation media on suitable Intel Mac hardware and documented VMs.
-- [ ] Verify recovery and installer volume discovery by release.
-- [ ] Record model-specific firmware and CPU limitations.
+- [x] Document native Intel Mac EFI boot and distinguish it from BIOS/CSM.
+- [x] Implement a read-only HFS+/HFSX volume-header and catalog B-tree prototype.
+- [x] Locate /System/Library/CoreServices/boot.efi in synthetic HFS+ test media.
+- [x] Validate Apple_HFS GPT GUID and legacy MBR 0xAF recognition.
+- [x] Connect UEFI Block I/O, partition parsing and HFS+ boot-file discovery.
+- [x] Add a UEFI LoadImage/StartImage launch path for a selected boot.efi buffer.
+- [ ] Add extents-overflow B-tree traversal and complete Unicode/case-folding behavior.
+- [ ] Add HFS wrapper handling and robust journal policy; remain read-only.
+- [ ] Handle GPT backup headers and extended/logical MBR partitions.
+- [ ] Provide correct EFI device path and loaded-image context where required by Apple loaders.
+- [ ] Test OS X 10.4 Tiger, 10.5 Leopard, 10.6 Snow Leopard, 10.7 Lion, 10.8 Mountain Lion and 10.9 Mavericks separately.
+- [ ] Test installer and Recovery media as separate boot entries.
+- [ ] Test supported Intel Mac models and generic PC UEFI separately.
+- [ ] Record per-release CPU architecture, firmware, loader image type, handoff result and boot milestone.
 
-**Current limitation:** the HFS+ reader is host-tested against synthetic data only. It is not yet integrated into the firmware applications, and no release-specific Apple loader has been executed. Detection is not boot support.
+**Current limitation:** HFS+ tests use generated fixtures, not genuine Apple volumes. The UEFI app has not been run on physical firmware. Its LoadImage source is an in-memory buffer with a null device path; Apple boot.efi may need additional device-path and platform state. No 10.4–10.9 release has been handed off or booted by QBoot.
+
+**Exit criteria:** each supported release must have a reproducible test record on stated Intel Mac/PC hardware, including successful discovery, loader validation, EFI handoff and a defined OS boot milestone. A parser test or successful LoadImage call alone is insufficient.
 
 ## Phase 3 — Later Intel macOS
 
-- [ ] Research release-specific boot and kernel requirements.
+- [ ] Research and validate later Intel macOS requirements.
 - [ ] Investigate APFS container and volume discovery.
 - [ ] Define ACPI, SMBIOS and NVRAM integration boundaries.
 - [ ] Investigate extension-loading integration and security implications.
@@ -51,17 +61,15 @@
 ## Phase 4 — Independent product
 
 - [ ] Finalize independent configuration format.
-- [ ] Deliver a minimal graphical UI and text fallback.
-- [ ] Add full boot-entry discovery and clear error reporting.
-- [ ] Add configuration validation and QBoot-config backup/restore.
-- [ ] Add themes and optional lightweight effects.
-- [ ] Complete security review, documentation and release process.
-- [ ] Document safe installation and uninstallation.
+- [ ] Deliver a refined graphical UI and text fallback.
+- [ ] Add full boot-entry discovery and diagnostics.
+- [ ] Add configuration validation and backup/restore.
+- [ ] Complete security review, documentation and release engineering.
 
-## Out of scope for the initial four phases
+## Out of scope
 
 - General-purpose OS, desktop, PE or recovery suite.
-- Guaranteeing every x86 CPU can run every macOS release.
+- Guaranteeing that every x86 CPU can run every macOS release.
 - Bypassing Apple security mechanisms or signature enforcement.
-- Native Apple Silicon boot replacement without a separate feasibility/security review.
+- Apple Silicon boot replacement without separate platform-security work.
 - PowerPC support in the initial x86 project.
