@@ -26,7 +26,7 @@ start:
     mov si, menu
     call puts
 
-.wait_key:
+wait_key:
     xor ah, ah
     int 0x16
     cmp al, 'r'
@@ -37,7 +37,7 @@ start:
     je diagnostics
     mov si, no_entries
     call puts
-    jmp .wait_key
+    jmp wait_key
 
 diagnostics:
     mov si, diag_line
@@ -46,7 +46,7 @@ diagnostics:
     call print_hex8
     mov si, diag_tail
     call puts
-    jmp .wait_key
+    jmp wait_key
 
 reboot:
     int 0x19
