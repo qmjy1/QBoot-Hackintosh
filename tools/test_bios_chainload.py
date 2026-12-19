@@ -229,6 +229,10 @@ def main() -> int:
                 print("PASS: BIOS chainloader reports invalid VBR signature with stable code and partition context")
 
             elif name == "selected-vbr-read-failure":
+                output = wait_for(process, serial, "MBR partition 0x06", 8.0)
+                if "MBR partition 0x06" not in output:
+                    raise RuntimeError(f"{name}: expected logical partition was not listed")
+                send_key(process, "3")
                 output = wait_for(
                     process, serial,
                     "QBOOT_ERROR=QBD-BIOS-CHAINLOAD-READ-0001", 3.0,
