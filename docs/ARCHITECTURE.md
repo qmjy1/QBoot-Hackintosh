@@ -45,7 +45,9 @@ It currently:
 - Resolves matching extents-overflow records for the CatalogFile and selected boot.efi data fork, bounded to 64 extents per fork.
 - Reads file data across inline and overflow extents through the read-only byte-range callback.
 
-Journal safety: the volume header's journaled, cleanly-unmounted and inconsistent flags are recorded. A journaled volume is scanned only when marked cleanly unmounted; dirty journaled or inconsistent volumes return an unsupported result. QBoot never replays the journal or writes to the volume.
+Alternate volume-header recovery: if the primary HFS+ volume header has an unsupported signature/version or invalid block geometry, QBoot checks the Alternate Volume Header at `volume_offset + available_length - 1024`. The alternate is accepted only when its HFS+/HFSX identity is valid and `blockSize * totalBlocks` exactly equals the candidate volume extent length. This deliberately refuses volumes with unaccounted trailing padding rather than guessing the alternate-header location. A recognizable primary header marked inconsistent or journaled-but-not-cleanly-unmounted is authoritative and cannot be bypassed by an older alternate copy.
+
+Journal safety: the selected volume header's journaled, cleanly-unmounted and inconsistent flags are recorded. A journaled volume is scanned only when marked cleanly unmounted; dirty journaled or inconsistent volumes return an unsupported result. QBoot never replays the journal or writes to the volume.
 
 Not yet implemented: complete Unicode normalization/collation, non-HFS+ wrapper embedded types, journal replay, APFS, and a live BIOS HFS+ block-device adapter. The ExtentsFile fork itself must currently be fully represented by inline extents. Catalog scratch storage is static, so this parser is single-threaded and non-reentrant.
 

@@ -28,6 +28,7 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 | Extents overflow | Bounded lookup for CatalogFile and boot.efi data-fork extents; ExtentsFile itself must be fully inline; 64 extents maximum per fork | Synthetic fixture only; broader genuine-volume coverage required |\n| PE/COFF loader validation | Checks firmware architecture, PE32/PE32+, EFI Application subsystem, header/section bounds and executable entry-point location | Synthetic host tests; real Apple boot.efi files not yet validated |
 | Full Unicode normalization/collation | Not implemented | Unsupported |
 | HFS wrapper | Reads HFS MDB and locates a contiguous embedded HFS+ volume using TN1150 fields; checks allocation-block alignment and outer/inner bounds; read-only | Synthetic valid/invalid wrapper fixtures; genuine Apple wrapper volumes untested |
+| HFS Alternate Volume Header | Recovers from a damaged primary header only when the alternate at the end of an exactly sized volume extent has valid identity and geometry; dirty/inconsistent primary state is never bypassed | Synthetic raw-volume and HFS-wrapper fixtures; genuine Apple volumes untested |
 | HFS journal state | Detects journaled/clean-unmounted/inconsistent flags; rejects dirty journaled or inconsistent volumes; never replays or writes | Synthetic flag/policy tests; genuine journaled media untested |\n| HFS journal replay | Not implemented by design | Unsupported |
 | APFS | Not implemented | Out of Phase 2 scope |
 

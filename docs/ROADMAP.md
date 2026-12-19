@@ -27,7 +27,7 @@
 - [ ] Test CPU fallback behavior on physical pre-386, 386, 486 and modern systems.
 - [ ] Perform memory-map, error-path, malformed-media and security testing on supported firmware.
 
-**Current evidence:** GitHub Actions Run #59 passes synthetic HFS+/HFSX and HFS-wrapper tests, partition/PE tests, BIOS Stage 1/Stage 2 boot, QEMU 486-mode BIOS smoke, and a two-EBR logical-partition chainload test that selects the second logical partition. It also passes IA32 and x86_64 EFI builds and an x86_64 OVMF test of the production GPT/MBR Device Path builder, LocateDevicePath, memory-buffer LoadImage, Loaded Image context and StartImage. No real IA32 firmware, physical legacy BIOS, physical Intel Mac firmware, genuine Apple HFS volume or macOS boot is certified.
+**Current evidence:** GitHub Actions Run #71 passes synthetic HFS+/HFSX, multi-leaf Catalog/Extents B-tree, HFS-wrapper and Alternate Volume Header recovery tests; partition/PE tests; BIOS Stage 1/Stage 2 boot; QEMU 486-mode BIOS smoke; and a two-EBR logical-partition chainload test that selects the second logical partition. It also passes IA32 and x86_64 EFI builds and an x86_64 OVMF test of the production GPT/MBR Device Path builder, LocateDevicePath, memory-buffer LoadImage, Loaded Image context and StartImage. No real IA32 firmware, physical legacy BIOS, physical Intel Mac firmware, genuine Apple HFS volume or macOS boot is certified.
 
 **Exit criteria:** documented physical or firmware-emulator boot to the menu on each claimed BIOS/UEFI target, safe failure paths, and a reviewed handoff contract with reproducible test evidence.
 
@@ -47,6 +47,7 @@
 - [ ] Complete HFS+ Unicode normalization/collation and case-folding behavior.
 - [x] Detect HFS+ journaled, cleanly-unmounted and inconsistent volume flags; refuse unsafe states without replaying or writing the journal.
 - [x] Read the HFS MDB wrapper fields and locate a contiguous embedded HFS+ volume with checked allocation-block/partition bounds; remain read-only and do not replay journals.
+- [x] Recover a damaged primary HFS+ volume header from a validated Alternate Volume Header when its geometry exactly matches the candidate volume extent; never bypass a dirty/inconsistent primary header.
 - [x] Validate GPT primary/backup header and entry-array CRCs, recover from a damaged primary header using the backup header, and detect EBR logical partitions in the portable parser.
 - [x] Extend BIOS Stage 2 to list and chainload EBR logical partitions (separate from the UEFI/core parser).
 - [x] Provide a standard volume Device Path and verify the resulting Loaded Image context under OVMF; Apple-specific compatibility remains unverified.
