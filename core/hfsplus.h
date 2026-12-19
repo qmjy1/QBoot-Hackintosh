@@ -60,13 +60,21 @@ typedef struct {
     uint8_t is_journaled;
     uint8_t cleanly_unmounted;
     uint8_t is_inconsistent;
+    uint8_t used_hfs_wrapper;
+    uint16_t wrapper_embed_start_block;
+    uint16_t wrapper_embed_block_count;
+    uint32_t wrapper_allocation_block_size;
+    uint64_t wrapper_allocation_start_offset;
+    uint64_t wrapper_embedded_offset;
     uint32_t volume_attributes;
     uint32_t journal_info_block;
     qboot_hfsplus_fork extents_fork;
     qboot_hfsplus_fork catalog_fork;
 } qboot_hfsplus_volume;
 
-/* Opens HFS+ or HFSX read-only. All offsets and lengths use bytes. */
+/* Opens HFS+ or HFSX read-only, including contiguous HFS-wrapper embeddings.
+ * All offsets and lengths use bytes. Wrapper and embedded volumes are never written.
+ */
 int qboot_hfsplus_open(
     qboot_hfsplus_volume *volume,
     qboot_hfsplus_read_fn read,

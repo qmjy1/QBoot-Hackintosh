@@ -5,7 +5,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#define IMAGE_SIZE (16u * 512u)
+#define IMAGE_SIZE (80u * 512u)
+#define INNER_HFS_SIZE (16u * 512u)
+#define WRAPPER_EMBED_RELATIVE (12u * 512u)
 static uint8_t image[IMAGE_SIZE];
 
 static void put16(uint8_t *p, uint16_t v) {
@@ -121,6 +123,21 @@ static void make_test_image(void) {
     memcpy(image + 6 * 512 + 508, "MZBO", 4);
     memcpy(image + 8 * 512, "OT!!", 4);
 }
+static void make_wrapped_test_image(void) {
+    uint8_t *mdb;
+    memmove(image + WRAPPER_EMBED_RELATIVE, image, INNER_HFS_SIZE);
+    memset(image, 0, WRAPPER_EMBED_RELATIVE);
+    mdb = image + 1024;
+
+    put16(mdb, 0x4244);       /* HFS Master Directory Block signature. */
+    put16(mdb + 18, 64);      /* Wrapper allocation block count. */
+    put32(mdb + 20, 512);     /* Wrapper allocation block size. */
+    put16(mdb + 28, 2);       /* Allocation block zero begins at sector 2. */
+    put16(mdb + 124, 0x482B); /* Embedded volume is HFS+. */
+    put16(mdb + 126, 10);     /* Embedded start allocation block. */
+    put16(mdb + 128, 16);     /* Embedded allocation block count. */
+}
+
 int main(void) {
     qboot_hfsplus_volume volume;
     qboot_hfsplus_file file;
@@ -135,6 +152,41 @@ int main(void) {
     assert(file.data_fork.logical_size == 516);
     assert(qboot_hfsplus_read_file(&volume, &file, 508, contents, sizeof(contents)) == QBOOT_HFS_OK);
     assert(memcmp(contents, "MZBOOT!!", sizeof(contents)) == 0);
+
+    make_wrapped_test_image();
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_OK);
+    assert(volume.used_hfs_wrapper == 1);
+    assert(volume.wrapper_allocation_block_size == 512);
+    assert(volume.wrapper_allocation_start_offset == 1024);
+    assert(volume.wrapper_embed_start_block == 10);
+    assert(volume.wrapper_embed_block_count == 16);
+    assert(volume.wrapper_embedded_offset == WRAPPER_EMBED_RELATIVE);
+    assert(volume.partition_offset == WRAPPER_EMBED_RELATIVE);
+    assert(volume.partition_length == INNER_HFS_SIZE);
+    assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_OK);
+    assert(qboot_hfsplus_read_file(&volume, &file, 508, contents, sizeof(contents)) == QBOOT_HFS_OK);
+    assert(memcmp(contents, "MZBOOT!!", sizeof(contents)) == 0);
+
+    make_wrapped_test_image();
+    put16(image + 1024 + 126, 60);
+    put16(image + 1024 + 128, 8); /* Embedded extent runs beyond MDB allocation blocks. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
+
+    make_wrapped_test_image();
+    put32(image + 1024 + 20, 768); /* HFS allocation block size must be sector-multiple. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
+
+    make_wrapped_test_image();
+    put16(image + 1024 + 124, 0x4858); /* Unsupported embedded volume type. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_UNSUPPORTED);
+
+    make_wrapped_test_image();
+    put16(image + 1024 + 28, 100); /* Wrapper's allocation area exceeds the partition. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
+
+    make_wrapped_test_image();
+    put16(image + WRAPPER_EMBED_RELATIVE + 1024, 0); /* Corrupt embedded HFS+ header. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, IMAGE_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
     put16(image + 1024, 0);
@@ -194,6 +246,8 @@ int main(void) {
 
     puts("PASS: HFS+ case-folded ASCII catalog lookup");
     puts("PASS: HFSX binary case-sensitive catalog lookup");
+    puts("PASS: HFS wrapper MDB discovery and bounded embedded HFS+ volume offsets");
+    puts("PASS: malformed wrapper extents, alignment and embedded-volume rejection");
     puts("PASS: extents-overflow B-tree resolution for boot.efi data fork");
     puts("PASS: read-only multi-extent data-fork reads and invalid-volume rejection");
     puts("PASS: overlapping and out-of-volume extents are rejected");

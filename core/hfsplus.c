@@ -283,10 +283,20 @@ int qboot_hfsplus_open(qboot_hfsplus_volume *v,
     uint8_t header[512];
     uint8_t catalog_prefix[512];
     uint64_t header_offset, volume_length, required_size;
+    uint64_t volume_offset = partition_offset;
+    uint64_t available_length = partition_length;
+    uint64_t wrapper_allocation_start = 0;
+    uint64_t wrapper_embedded_relative = 0;
+    uint64_t wrapper_embedded_length = 0;
     uint16_t signature;
     uint32_t block_size, total_blocks, attributes, journal_info_block;
     uint32_t node_size, total_nodes, first_leaf;
+    int used_wrapper = 0;
+    uint16_t wrapper_embed_start = 0;
+    uint16_t wrapper_embed_count = 0;
+    uint32_t wrapper_block_size = 0;
     int result;
+
     if (!v || !read || partition_length < 1536)
         return QBOOT_HFS_E_INVALID;
     memset(v, 0, sizeof(*v));
@@ -296,17 +306,88 @@ int qboot_hfsplus_open(qboot_hfsplus_volume *v,
         return QBOOT_HFS_E_IO;
 
     signature = be16(header);
+    if (signature == 0x4244) {
+        /*
+         * HFS Master Directory Block (MDB), with an embedded HFS+ volume.
+         * TN1150 defines:
+         *   drNmAlBlks      +18 (u16)
+         *   drAlBlkSiz      +20 (u32)
+         *   drAlBlSt        +28 (u16, 512-byte sectors)
+         *   drEmbedSigWord +124 (u16, must be 'H+')
+         *   drEmbedExtent  +126 (startBlock u16, blockCount u16)
+         */
+        uint16_t wrapper_block_count = be16(header + 18);
+        uint16_t allocation_start_sector = be16(header + 28);
+        uint16_t embedded_signature = be16(header + 124);
+        uint64_t wrapper_length, wrapper_end;
+        uint64_t embedded_block_end, embedded_block_delta;
+        uint64_t embedded_end;
+
+        wrapper_block_size = be32(header + 20);
+        wrapper_embed_start = be16(header + 126);
+        wrapper_embed_count = be16(header + 128);
+
+        if (embedded_signature != 0x482B)
+            return QBOOT_HFS_E_UNSUPPORTED;
+        if (!wrapper_block_count ||
+            wrapper_block_size < 512u ||
+            (wrapper_block_size & 511u) != 0 ||
+            !wrapper_embed_count ||
+            !add_u64(wrapper_embed_start, wrapper_embed_count,
+                     &embedded_block_end) ||
+            embedded_block_end > wrapper_block_count)
+            return QBOOT_HFS_E_INVALID;
+
+        if (!mul_u64(allocation_start_sector, 512u,
+                     &wrapper_allocation_start) ||
+            !mul_u64(wrapper_block_count, wrapper_block_size,
+                     &wrapper_length) ||
+            !add_u64(wrapper_allocation_start, wrapper_length,
+                     &wrapper_end) ||
+            wrapper_end > partition_length)
+            return QBOOT_HFS_E_INVALID;
+
+        if (!mul_u64(wrapper_embed_start, wrapper_block_size,
+                     &embedded_block_delta) ||
+            !add_u64(wrapper_allocation_start, embedded_block_delta,
+                     &wrapper_embedded_relative) ||
+            !mul_u64(wrapper_embed_count, wrapper_block_size,
+                     &wrapper_embedded_length) ||
+            !add_u64(wrapper_embedded_relative, wrapper_embedded_length,
+                     &embedded_end) ||
+            wrapper_embedded_relative < 1536u ||
+            embedded_end > wrapper_end ||
+            wrapper_embedded_relative > partition_length ||
+            wrapper_embedded_length >
+                partition_length - wrapper_embedded_relative ||
+            !add_u64(partition_offset, wrapper_embedded_relative,
+                     &volume_offset) ||
+            wrapper_embedded_length < 1536u)
+            return QBOOT_HFS_E_INVALID;
+
+        available_length = wrapper_embedded_length;
+        if (!add_u64(volume_offset, 1024u, &header_offset))
+            return QBOOT_HFS_E_INVALID;
+        if (read(context, header_offset, header, sizeof(header)) != 0)
+            return QBOOT_HFS_E_IO;
+        signature = be16(header);
+        if (signature != 0x482B)
+            return QBOOT_HFS_E_INVALID;
+        used_wrapper = 1;
+    }
+
     if (signature != 0x482B && signature != 0x4858)
         return QBOOT_HFS_E_NOT_HFS;
     if ((signature == 0x482B && be16(header + 2) != 4) ||
         (signature == 0x4858 && be16(header + 2) != 5))
         return QBOOT_HFS_E_INVALID;
+
     block_size = be32(header + 40);
     total_blocks = be32(header + 44);
     if (block_size < 512 || block_size > 1024u * 1024u ||
         (block_size & (block_size - 1u)) != 0 || !total_blocks ||
         !mul_u64(block_size, total_blocks, &volume_length) ||
-        volume_length > partition_length)
+        volume_length > available_length)
         return QBOOT_HFS_E_INVALID;
 
     attributes = be32(header + 4);
@@ -314,12 +395,18 @@ int qboot_hfsplus_open(qboot_hfsplus_volume *v,
 
     v->read = read;
     v->context = context;
-    v->partition_offset = partition_offset;
-    v->partition_length = partition_length;
+    v->partition_offset = volume_offset;
+    v->partition_length = available_length;
     v->volume_length = volume_length;
     v->allocation_block_size = block_size;
     v->total_allocation_blocks = total_blocks;
     v->is_hfsx = (uint8_t)(signature == 0x4858);
+    v->used_hfs_wrapper = (uint8_t)used_wrapper;
+    v->wrapper_embed_start_block = wrapper_embed_start;
+    v->wrapper_embed_block_count = wrapper_embed_count;
+    v->wrapper_allocation_block_size = wrapper_block_size;
+    v->wrapper_allocation_start_offset = wrapper_allocation_start;
+    v->wrapper_embedded_offset = wrapper_embedded_relative;
     v->volume_attributes = attributes;
     v->journal_info_block = journal_info_block;
     v->is_journaled = (uint8_t)((attributes & 0x2000u) != 0);
