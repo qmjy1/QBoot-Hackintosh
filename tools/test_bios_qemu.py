@@ -20,8 +20,12 @@ def main() -> int:
     args = parser.parse_args()
 
     qemu = shutil.which(args.qemu)
+    nasm = shutil.which("nasm")
     if not qemu:
         print(f"ERROR: QEMU executable not found: {args.qemu}", file=sys.stderr)
+        return 2
+    if not nasm:
+        print("ERROR: NASM is required for the forced-CHS Stage 1 test", file=sys.stderr)
         return 2
 
     image = Path(args.image)
@@ -114,11 +118,29 @@ def main() -> int:
     print("PASS: BIOS Stage 1 reports EDD Stage 2 read failure, BIOS drive and raw AH status")
 
 
-    # A standard 720 KiB floppy has nine sectors per track. Stage 1's
-    # sixteen-sector read from sector 2 crosses the track boundary and must fail.
+    # Build a test-only Stage 1 variant that skips EDD detection. This makes
+    # the CHS fallback deterministic even on firmware exposing floppy EDD.
+    source = (ROOT / "boot/bios/stage1.asm").read_text(encoding="utf-8")
+    edd_probe = " mov bx,0x55AA\n mov ah,0x41\n int 0x13\n jc no_edd"
+    if edd_probe not in source:
+        raise SystemExit("ERROR: Stage 1 EDD probe changed; update the forced-CHS fixture")
+    forced_chs_source = source.replace(edd_probe, " jmp no_edd", 1)
+    forced_chs_asm = ROOT / "build" / "qboot-stage1-force-chs.asm"
+    forced_chs_bin = ROOT / "build" / "qboot-stage1-force-chs.bin"
+    forced_chs_asm.write_text(forced_chs_source, encoding="utf-8")
+    subprocess.run(
+        [nasm, "-f", "bin", str(forced_chs_asm), "-o", str(forced_chs_bin)],
+        cwd=ROOT, check=True,
+    )
+    forced_chs_stage1 = forced_chs_bin.read_bytes()
+    if len(forced_chs_stage1) != 512 or forced_chs_stage1[510:512] != b"\x55\xAA":
+        raise SystemExit("ERROR: forced-CHS Stage 1 is not a valid 512-byte boot sector")
+
+    # A 720 KiB floppy has nine sectors per track; the Stage 1 request for
+    # sixteen sectors from sector 2 crosses that track and must fail via CHS.
     truncated_floppy = ROOT / "build" / "qboot-stage1-chs-truncated.img"
     chs_floppy = bytearray(720 * 1024)
-    chs_floppy[:512] = image.read_bytes()[:512]
+    chs_floppy[:512] = forced_chs_stage1
     truncated_floppy.write_bytes(chs_floppy)
     chs_command = [
         qemu, "-machine", "pc,accel=tcg", "-m", "32M",
@@ -145,11 +167,11 @@ def main() -> int:
                    if value not in chs_output]
     chs_status = re.search(rb"BIOS AH=0x([0-9A-F]{2})", chs_output)
     if missing_chs or not chs_status or int(chs_status.group(1), 16) == 0:
-        print("FAIL: BIOS Stage 1 did not report the truncated floppy CHS read accurately")
+        print("FAIL: BIOS Stage 1 did not report the forced-CHS read failure accurately")
         print("Missing markers: " + ", ".join(missing_chs))
         print(chs_output.decode("utf-8", errors="replace")[-3000:])
         return 1
-    print("PASS: BIOS Stage 1 reports floppy CHS read failure, BIOS drive and raw AH status")
+    print("PASS: BIOS Stage 1 reports forced floppy CHS read failure and raw AH status")
 
     print("PASS: guarded legacy CPU path exercised with QEMU 486 model")
     return 0
