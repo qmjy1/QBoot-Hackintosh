@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import subprocess
 import sys
@@ -77,6 +78,41 @@ def main() -> int:
 
         print(f"PASS: BIOS Stage 1/Stage 2 boot and menu (cpu={cpu or 'default'})")
         print(f"PASS: firmware memory discovery (cpu={cpu or 'default'})")
+
+
+    /* Stage 1 itself must identify a failed Stage 2 read on an EDD hard disk. */
+    truncated_image = ROOT / "build" / "qboot-stage1-truncated.img"
+    truncated_image.write_bytes(image.read_bytes()[:512])
+    truncated_command = [
+        qemu, "-machine", "pc,accel=tcg", "-m", "32M",
+        "-drive", f"file={truncated_image},format=raw,if=ide",
+        "-boot", "c", "-display", "none", "-serial", "stdio",
+        "-monitor", "none", "-no-reboot", "-no-shutdown",
+    ]
+    try:
+        truncated_result = subprocess.run(
+            truncated_command, cwd=ROOT, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, timeout=args.timeout, check=False,
+        )
+        truncated_output = truncated_result.stdout or b""
+    except subprocess.TimeoutExpired as exc:
+        truncated_output = exc.stdout or b""
+    if isinstance(truncated_output, str):
+        truncated_output = truncated_output.encode("utf-8", errors="replace")
+    required_stage1 = (
+        b"QBOOT_ERROR=QBD-BIOS-STAGE1-EDD-READ-0002",
+        b"BIOS DL=0x80",
+        b"BIOS AH=0x",
+    )
+    missing_stage1 = [value.decode("ascii") for value in required_stage1
+                      if value not in truncated_output]
+    status_match = re.search(rb"BIOS AH=0x([0-9A-F]{2})", truncated_output)
+    if missing_stage1 or not status_match or int(status_match.group(1), 16) == 0:
+        print("FAIL: BIOS Stage 1 did not report the truncated Stage 2 read accurately")
+        print("Missing markers: " + ", ".join(missing_stage1))
+        print(truncated_output.decode("utf-8", errors="replace")[-3000:])
+        return 1
+    print("PASS: BIOS Stage 1 reports EDD Stage 2 read failure, BIOS drive and raw AH status")
 
     print("PASS: guarded legacy CPU path exercised with QEMU 486 model")
     return 0
