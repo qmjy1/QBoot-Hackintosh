@@ -23,19 +23,19 @@ This document records evidence, not aspirations. Unknown means **not yet tested*
 | MBR primary | BIOS Stage 2 enumerates up to four primary entries; portable parser validates primary entries and rejects overlaps | QEMU + host tests |
 | MBR extended/logical | Portable parser and BIOS Stage 2 follow bounded EBR chains (maximum 32), detect loops and reject malformed/out-of-container links; BIOS menu exposes up to four primary/logical entries | Synthetic host tests and QEMU chainload of the second logical partition; physical media unverified |
 | GPT primary/backup | Portable parser validates header and full entry-array CRCs and can recover from a damaged primary header using a valid backup table | Synthetic host tests; firmware runtime unverified |
-| HFS+ | Synthetic H+ tests cover catalog traversal, ASCII case-folded lookup, extents overflow, multi-extent reads, wrapper/alternate-header handling, journal safety and 1,024 deterministic metadata mutations under ASan/UBSan | Synthetic tests only; genuine Apple volumes untested |
+| HFS+ | Synthetic tests cover catalog traversal, Unicode 3.2 decomposition, TN1150 case folding, HFSX binary names, extents overflow, multi-extent reads, wrapper/alternate-header handling, journal safety and 1,024 deterministic metadata mutations under ASan/UBSan | Synthetic tests only; genuine Apple volumes untested |
 | HFSX | Synthetic HX v5 test covers binary case-sensitive catalog comparison | Synthetic tests only |
 | Extents overflow | Bounded lookup for CatalogFile and boot.efi data-fork extents; ExtentsFile itself must be fully inline; 64 extents maximum per fork | Synthetic fixture only; broader genuine-volume coverage required |
 | PE/COFF loader validation | Checks firmware architecture, PE32/PE32+, EFI Application subsystem, header/section bounds and executable entry-point location; x64 and IA32 OVMF run the production validator on architecture-matched child EFI images and reject opposite-architecture images | Synthetic host and both OVMF child-image tests; genuine Apple boot.efi files not yet validated |
-| Full Unicode normalization/collation | Not implemented | Unsupported |
+| Unicode path-name comparison | Unicode 3.2 canonical decomposition/order plus TN1150 HFS+ case folding; HFSX keyCompareType 0xBC remains binary and case-sensitive | Synthetic tests; full B-tree index collation/search and genuine-volume verification remain incomplete |
 | HFS wrapper | Reads HFS MDB and locates a contiguous embedded HFS+ volume using TN1150 fields; checks allocation-block alignment and outer/inner bounds; read-only | Synthetic valid/invalid wrapper fixtures; genuine Apple wrapper volumes untested |
 | HFS Alternate Volume Header | Recovers from a damaged primary header only when the alternate at the end of an exactly sized volume extent has valid identity and geometry; dirty/inconsistent primary state is never bypassed | Synthetic raw-volume and HFS-wrapper fixtures; genuine Apple volumes untested |
 | HFS journal state | Detects journaled/clean-unmounted/inconsistent flags; rejects dirty journaled or inconsistent volumes; never replays or writes | Synthetic flag/policy tests; genuine journaled media untested |\n| HFS journal replay | Not implemented by design | Unsupported |
 | APFS | Not implemented | Out of Phase 2 scope |
 
-The HFS reader combines inline extents with matching extents-overflow B-tree records for the CatalogFile and selected boot.efi file, bounded to 64 extents per fork. The ExtentsFile fork itself must still be fully inline. Path comparison currently covers ASCII according to the catalog B-tree comparison type, not the complete HFS+ Unicode normalization and collation rules.
+The HFS reader combines inline extents with matching extents-overflow B-tree records for the CatalogFile and selected boot.efi file, bounded to 64 extents per fork. The ExtentsFile fork itself must still be fully inline. Path lookup now normalizes UTF-8 queries with the fixed Unicode 3.2 tables and applies TN1150 FastUnicodeCompare for HFS+. It scans validated catalog leaf records rather than traversing index nodes, so full ordered B-tree collation/search is still not implemented.
 
-The BIOS Stage 2 occupies LBA 1-8. This layout is for legacy MBR disks only; LBA 1 is the GPT primary header. Use UEFI for GPT disks.
+The BIOS Stage 2 occupies LBA 1-16. This layout is for legacy MBR disks only; LBA 1 is the GPT primary header. Use UEFI for GPT disks.
 
 ## Classic Intel OS X releases
 

@@ -14,7 +14,7 @@ QBoot-Hackintosh is a boot manager. It discovers boot choices, presents selectio
 - Stage 2 stays in real mode. A FLAGS-based guard precedes 386-specific instructions. CPUID executes only after checking EFLAGS.ID.
 - Stage 2 records up to 32 E820 entries at 0x5000, with INT 12h as the early-BIOS fallback. On 386+ EDD hard disks it reads the MBR, enumerates up to four menu entries across primary and EBR logical partitions, skips extended containers, and offers numbered chainload choices. EBR traversal is bounded to 32 distinct records and checks cycle/container bounds.
 - A selected partition's first sector is read to 0x7C00, its 0x55AA signature is checked, and control is transferred with the original drive number in DL. QEMU tests this with a dedicated VBR marker.
-- This layout reserves LBA 1-8 for Stage 2, so it is not a GPT BIOS layout: LBA 1 is the GPT primary header. The BIOS path is MBR-only. GPT is handled through UEFI. EBR logical partitions are supported for BIOS chainloading, within the bounded traversal and four-entry menu limits.
+- This layout reserves LBA 1-16 for Stage 2, so it is not a GPT BIOS layout: LBA 1 is the GPT primary header. The BIOS path is MBR-only. GPT is handled through UEFI. EBR logical partitions are supported for BIOS chainloading, within the bounded traversal and four-entry menu limits.
 
 ### UEFI IA32 and x86_64
 
@@ -41,7 +41,7 @@ It currently:
 - Recognizes an HFS MDB (`0x4244`) wrapper and locates a contiguous embedded HFS+ volume using `drAlBlSt`, `drAlBlkSiz`, `drEmbedSigWord` and `drEmbedExtent`; validates wrapper allocation geometry and embedded extent against the outer partition before switching to the inner volume offset.
 - Validates HFS+ version 4 and HFSX version 5 volume headers, allocation block size and volume bounds.
 - Reads the catalog and extents-overflow B-tree headers and follows linked leaf nodes.
-- Locates the ASCII path /System/Library/CoreServices/boot.efi and honors the catalog B-tree key comparison type for ASCII case-folded or binary matching.
+- Locates /System/Library/CoreServices/boot.efi with Unicode 3.2 canonical decomposition and TN1150 case folding for HFS+; HFSX binary names remain case-sensitive and retain ignorable code points.
 - Resolves matching extents-overflow records for the CatalogFile and selected boot.efi data fork, bounded to 64 extents per fork.
 - Reads file data across inline and overflow extents through the read-only byte-range callback.
 
@@ -49,7 +49,7 @@ Alternate volume-header recovery: if the primary HFS+ volume header has an unsup
 
 Journal safety: the selected volume header's journaled, cleanly-unmounted and inconsistent flags are recorded. A journaled volume is scanned only when marked cleanly unmounted; dirty journaled or inconsistent volumes return an unsupported result. QBoot never replays the journal or writes to the volume.
 
-Not yet implemented: complete Unicode normalization/collation, non-HFS+ wrapper embedded types, journal replay, APFS, and a live BIOS HFS+ block-device adapter. The ExtentsFile fork itself must currently be fully represented by inline extents. Catalog scratch storage is static, so this parser is single-threaded and non-reentrant.
+Not yet implemented: full ordered B-tree index collation/search, non-HFS+ wrapper embedded types, journal replay, APFS, and a live BIOS HFS+ block-device adapter. Unicode 3.2 path-name normalization and TN1150 comparison are implemented, but genuine Apple volumes remain untested. The ExtentsFile fork itself must currently be fully represented by inline extents. Catalog scratch storage is static, so this parser is single-threaded and non-reentrant.
 
 ## CPU compatibility
 
