@@ -114,9 +114,12 @@ def main() -> int:
     print("PASS: BIOS Stage 1 reports EDD Stage 2 read failure, BIOS drive and raw AH status")
 
 
-    # A one-sector floppy forces the Stage 1 CHS fallback to fail.
+    # A standard 720 KiB floppy has nine sectors per track. Stage 1's
+    # sixteen-sector read from sector 2 crosses the track boundary and must fail.
     truncated_floppy = ROOT / "build" / "qboot-stage1-chs-truncated.img"
-    truncated_floppy.write_bytes(image.read_bytes()[:512])
+    chs_floppy = bytearray(720 * 1024)
+    chs_floppy[:512] = image.read_bytes()[:512]
+    truncated_floppy.write_bytes(chs_floppy)
     chs_command = [
         qemu, "-machine", "pc,accel=tcg", "-m", "32M",
         "-drive", f"file={truncated_floppy},format=raw,if=floppy",
