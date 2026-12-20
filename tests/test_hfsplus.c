@@ -58,6 +58,25 @@ static size_t add_file(uint8_t *node, size_t pos, uint32_t parent,
     put32(node + data + 108, 1); /* First block is inline; second is overflow. */
     return data + 168;
 }
+static size_t add_extents_record(uint8_t *node, size_t pos,
+                                 uint32_t file_id, uint32_t start_block,
+                                 uint32_t physical_start, uint32_t block_count) {
+    size_t data = pos + 12u;
+    unsigned i;
+    put16(node + pos, 10u);
+    node[pos + 2u] = 0u;
+    node[pos + 3u] = 0u;
+    put32(node + pos + 4u, file_id);
+    put32(node + pos + 8u, start_block);
+    put32(node + data, physical_start);
+    put32(node + data + 4u, block_count);
+    for (i = 1; i < QBOOT_HFSPLUS_INLINE_EXTENTS; ++i) {
+        put32(node + data + i * 8u, 0u);
+        put32(node + data + i * 8u + 4u, 0u);
+    }
+    return data + 64u;
+}
+
 static void make_test_image(void) {
     uint8_t *vh = image + 1024;
     uint8_t *catalog_header = image + 4 * 512;
@@ -65,6 +84,7 @@ static void make_test_image(void) {
     uint8_t *catalog_last_leaf = image + 6 * 512;
     uint8_t *extents_header = image + 10 * 512;
     uint8_t *extents_leaf = image + 11 * 512;
+    uint8_t *extents_last_leaf = image + 14 * 512;
     uint16_t first_starts[2], last_starts[2];
     size_t first_pos = 14, last_pos = 14;
     unsigned i;
@@ -74,8 +94,8 @@ static void make_test_image(void) {
     put32(vh + 4, 0x0100); /* cleanly unmounted; no journal */
     put32(vh + 40, 512); put32(vh + 44, 16);
 
-    put64(vh + 192, 1024); /* Extents-overflow B-tree fork. */
-    put32(vh + 204, 2);
+    put64(vh + 192, 1536); /* ExtentsFile: two inline blocks plus one overflow block. */
+    put32(vh + 204, 3);
     put32(vh + 208, 10);
     put32(vh + 212, 2);
 
@@ -127,25 +147,39 @@ static void make_test_image(void) {
     put16(extents_header + 10, 3);
     put16(extents_header + 14, 1);
     put32(extents_header + 16, 1);
-    put32(extents_header + 20, 1);
+    put32(extents_header + 20, 2); /* Two ExtentsFile leaf records. */
     put32(extents_header + 24, 1);
-    put32(extents_header + 28, 1);
+    put32(extents_header + 28, 2); /* Last leaf is in the overflow extent. */
     put16(extents_header + 32, 512);
     put16(extents_header + 34, 10);
-    put32(extents_header + 36, 2);
+    put32(extents_header + 36, 3);
     extents_header[50] = 0;
     extents_header[51] = 0xCF;
     extents_leaf[8] = 0xFF;
     extents_leaf[9] = 1;
-    put16(extents_leaf + 10, 1);
-    put16(extents_leaf + 14, 10); /* key length */
-    extents_leaf[16] = 0;         /* data fork */
-    put32(extents_leaf + 18, 19); /* boot.efi file ID */
-    put32(extents_leaf + 22, 1);  /* first allocation block not inline */
-    put32(extents_leaf + 26, 13); /* physical start block */
-    put32(extents_leaf + 30, 1);  /* physical block count */
-    put16(extents_leaf + 510, 14);
-    put16(extents_leaf + 508, 90);
+    put32(extents_leaf, 2); /* Forward link to the last leaf. */
+    put32(extents_leaf + 4, 0);
+    put16(extents_leaf + 10, 2);
+    {
+        size_t pos = 14u;
+        uint16_t starts[2];
+        starts[0] = (uint16_t)pos;
+        pos = add_extents_record(extents_leaf, pos, 3, 2, 14, 1);
+        starts[1] = (uint16_t)pos;
+        pos = add_extents_record(extents_leaf, pos, 19, 1, 13, 1);
+        put16(extents_leaf + 510, starts[0]);
+        put16(extents_leaf + 508, starts[1]);
+        put16(extents_leaf + 506, (uint16_t)pos);
+    }
+
+    /* The second leaf is physically reachable only after resolving file ID 3. */
+    extents_last_leaf[8] = 0xFF;
+    extents_last_leaf[9] = 1;
+    put32(extents_last_leaf, 0);
+    put32(extents_last_leaf + 4, 1);
+    put16(extents_last_leaf + 10, 0);
+    put16(extents_last_leaf + 510, 14);
+    put16(extents_last_leaf + 508, 14);
 
     memcpy(image + 12 * 512 + 508, "MZBO", 4);
     memcpy(image + 13 * 512, "OT!!", 4);
@@ -252,6 +286,8 @@ int main(void) {
     make_test_image();
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
     assert(volume.allocation_block_size == 512);
+    assert(volume.extents_fork.extent_count == 2);
+    assert(volume.extents_fork.extents[1].start_block == 14);
     assert(volume.catalog_node_size == 512);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_OK);
     assert(file.file_id == 19 && file.data_fork.extent_count == 2);
@@ -333,13 +369,13 @@ int main(void) {
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_NOT_HFS);
 
     make_test_image();
-    put32(image + 11 * 512 + 26, 12); /* Overlaps the inline boot.efi extent. */
+    put32(image + 11 * 512 + 98, 12); /* Overlaps the inline boot.efi extent. */
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
-    put32(image + 11 * 512 + 26, 15);
-    put32(image + 11 * 512 + 30, 2); /* Runs past the volume's allocation blocks. */
+    put32(image + 11 * 512 + 98, 15);
+    put32(image + 11 * 512 + 102, 2); /* Runs past the volume's allocation blocks. */
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
 
@@ -384,9 +420,14 @@ int main(void) {
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
-    put32(image + 11 * 512 + 18, 20); /* Valid overflow entry for another file ID. */
+    put32(image + 11 * 512 + 90, 20); /* Redirect only the boot.efi overflow record. */
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_UNSUPPORTED);
+
+    make_test_image();
+    put32(image + 11 * 512 + 18, 99); /* No reachable ExtentsFile self-overflow record. */
+    assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) ==
+           QBOOT_HFS_E_UNSUPPORTED);
 
     make_test_image();
     put32(image + 1024 + 4, 0x2100); /* journaled and cleanly unmounted */

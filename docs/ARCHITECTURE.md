@@ -42,14 +42,14 @@ It currently:
 - Validates HFS+ version 4 and HFSX version 5 volume headers, allocation block size and volume bounds.
 - Reads the catalog and extents-overflow B-tree headers and follows linked leaf nodes.
 - Locates /System/Library/CoreServices/boot.efi with Unicode 3.2 canonical decomposition and TN1150 case folding for HFS+; HFSX binary names remain case-sensitive and retain ignorable code points.
-- Resolves matching extents-overflow records for the CatalogFile and selected boot.efi data fork, bounded to 64 extents per fork.
+- Bootstraps the ExtentsFile from inline extents, resolves reachable file-ID 3 overflow records, and validates the complete leaf chain; then resolves matching overflow records for the CatalogFile and selected boot.efi data fork. Each fork is bounded to 64 extents.
 - Reads file data across inline and overflow extents through the read-only byte-range callback.
 
 Alternate volume-header recovery: if the primary HFS+ volume header has an unsupported signature/version or invalid block geometry, QBoot checks the Alternate Volume Header at `volume_offset + available_length - 1024`. The alternate is accepted only when its HFS+/HFSX identity is valid and `blockSize * totalBlocks` exactly equals the candidate volume extent length. This deliberately refuses volumes with unaccounted trailing padding rather than guessing the alternate-header location. A recognizable primary header marked inconsistent or journaled-but-not-cleanly-unmounted is authoritative and cannot be bypassed by an older alternate copy.
 
 Journal safety: the selected volume header's journaled, cleanly-unmounted and inconsistent flags are recorded. A journaled volume is scanned only when marked cleanly unmounted; dirty journaled or inconsistent volumes return an unsupported result. QBoot never replays the journal or writes to the volume.
 
-Not yet implemented: full ordered B-tree index collation/search, non-HFS+ wrapper embedded types, journal replay, APFS, and a live BIOS HFS+ block-device adapter. Unicode 3.2 path-name normalization and TN1150 comparison are implemented, but genuine Apple volumes remain untested. The ExtentsFile fork itself must currently be fully represented by inline extents. Catalog scratch storage is static, so this parser is single-threaded and non-reentrant.
+Not yet implemented: full ordered B-tree index collation/search, non-HFS+ wrapper embedded types, journal replay, APFS, and a live BIOS HFS+ block-device adapter. Unicode 3.2 path-name normalization and TN1150 comparison are implemented, but genuine Apple volumes remain untested. The ExtentsFile fork is bootstrapped from its inline extents, then extended only through validated file-ID 3 overflow records that are reachable in already mapped leaf nodes. If the next required node is not safely readable, the volume is refused as unsupported. Catalog scratch storage is static, so this parser is single-threaded and non-reentrant.
 
 ## CPU compatibility
 

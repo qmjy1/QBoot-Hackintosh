@@ -299,6 +299,122 @@ static int validate_btree_leaf_chain(
     return QBOOT_HFS_OK;
 }
 
+static int resolve_extents_file_overflow(qboot_hfsplus_volume *v) {
+    qboot_hfsplus_fork *fork = &v->extents_fork;
+    uint64_t described = fork_described_blocks(fork);
+    uint32_t node_id = v->extents_first_leaf;
+    uint32_t previous_node = 0;
+    uint32_t visited = 0;
+
+    if (described > fork->total_blocks)
+        return QBOOT_HFS_E_INVALID;
+    if (described == fork->total_blocks)
+        return QBOOT_HFS_OK;
+    if (!node_id || !v->extents_node_size || !v->extents_total_nodes)
+        return QBOOT_HFS_E_UNSUPPORTED;
+
+    while (node_id && described < fork->total_blocks) {
+        uint64_t node_offset, node_end, mapped_bytes;
+        uint32_t next;
+        uint16_t record_count;
+        unsigned i;
+        int result;
+
+        if (visited++ >= v->extents_total_nodes)
+            return QBOOT_HFS_E_INVALID;
+        if (!mul_u64(node_id, v->extents_node_size, &node_offset) ||
+            !add_u64(node_offset, v->extents_node_size, &node_end) ||
+            !mul_u64(described, v->allocation_block_size, &mapped_bytes))
+            return QBOOT_HFS_E_INVALID;
+
+        /*
+         * The ExtentsFile can only bootstrap itself through nodes already
+         * covered by its inline/previously discovered extents. Never read
+         * beyond that mapped prefix in an attempt to discover its mapping.
+         */
+        if (node_end > mapped_bytes)
+            return QBOOT_HFS_E_UNSUPPORTED;
+
+        result = read_btree_leaf_node(
+            v, fork, v->extents_node_size, v->extents_total_nodes,
+            v->extents_last_leaf, node_id, previous_node,
+            g_catalog_node_scratch, &next, &record_count);
+        if (result != QBOOT_HFS_OK)
+            return result;
+
+        for (i = 0; i < record_count && described < fork->total_blocks; ++i) {
+            size_t start_pos = v->extents_node_size - 2u * (i + 1u);
+            size_t end_pos = v->extents_node_size - 2u * (i + 2u);
+            uint16_t start = be16(g_catalog_node_scratch + start_pos);
+            uint16_t end = be16(g_catalog_node_scratch + end_pos);
+            uint16_t key_length;
+            const uint8_t *key;
+            size_t data_offset;
+            unsigned j;
+            int empty_seen = 0;
+            uint64_t before;
+
+            if (start < 14u || end <= start ||
+                end > v->extents_node_size -
+                      (size_t)(record_count + 1u) * 2u ||
+                (size_t)start + 2u > end)
+                return QBOOT_HFS_E_INVALID;
+            key_length = be16(g_catalog_node_scratch + start);
+            if (key_length < 10u ||
+                (size_t)start + 2u + key_length > end)
+                return QBOOT_HFS_E_INVALID;
+
+            key = g_catalog_node_scratch + start + 2u;
+            if (key[0] != 0u || be32(key + 2u) != 3u ||
+                be32(key + 6u) != described)
+                continue;
+
+            data_offset = (size_t)start + 2u + key_length;
+            if (data_offset + 64u > end)
+                return QBOOT_HFS_E_INVALID;
+            before = described;
+
+            for (j = 0; j < QBOOT_HFSPLUS_INLINE_EXTENTS; ++j) {
+                const uint8_t *raw =
+                    g_catalog_node_scratch + data_offset + j * 8u;
+                uint32_t first = be32(raw);
+                uint32_t count = be32(raw + 4u);
+                uint64_t physical_end;
+
+                if (!first && !count) {
+                    empty_seen = 1;
+                    continue;
+                }
+                if (empty_seen || !first || !count ||
+                    !add_u64(first, count, &physical_end) ||
+                    physical_end > v->total_allocation_blocks ||
+                    extent_overlaps_existing(fork, first, count) ||
+                    fork->extent_count >= QBOOT_HFSPLUS_MAX_EXTENTS ||
+                    described + count > fork->total_blocks)
+                    return QBOOT_HFS_E_INVALID;
+
+                fork->extents[fork->extent_count].start_block = first;
+                fork->extents[fork->extent_count].block_count = count;
+                ++fork->extent_count;
+                described += count;
+            }
+            if (described == before)
+                return QBOOT_HFS_E_INVALID;
+        }
+
+        if (node_id == v->extents_last_leaf) {
+            if (next != 0u)
+                return QBOOT_HFS_E_INVALID;
+            break;
+        }
+        previous_node = node_id;
+        node_id = next;
+    }
+
+    return described == fork->total_blocks
+        ? QBOOT_HFS_OK : QBOOT_HFS_E_UNSUPPORTED;
+}
+
 static int load_extents_tree(qboot_hfsplus_volume *v) {
     uint8_t prefix[512];
     qboot_btree_header header;
@@ -308,8 +424,8 @@ static int load_extents_tree(qboot_hfsplus_volume *v) {
     if (!v->extents_fork.total_blocks || !v->extents_fork.logical_size)
         return QBOOT_HFS_OK;
     described = fork_described_blocks(&v->extents_fork);
-    if (described != v->extents_fork.total_blocks)
-        return QBOOT_HFS_E_UNSUPPORTED;
+    if (described > v->extents_fork.total_blocks)
+        return QBOOT_HFS_E_INVALID;
     result = read_fork(v, &v->extents_fork, 0, prefix, sizeof(prefix));
     if (result != QBOOT_HFS_OK)
         return result;
@@ -324,14 +440,20 @@ static int load_extents_tree(qboot_hfsplus_volume *v) {
     v->extents_first_leaf = header.first_leaf;
     v->extents_last_leaf = header.last_leaf;
     v->extents_leaf_records = header.leaf_records;
-    v->extents_tree_available = (uint8_t)(header.first_leaf != 0u);
-    if (v->extents_tree_available) {
+
+    if (header.first_leaf) {
+        result = resolve_extents_file_overflow(v);
+        if (result != QBOOT_HFS_OK)
+            return result;
+        v->extents_tree_available = 1u;
         result = validate_btree_leaf_chain(
             v, &v->extents_fork, v->extents_node_size,
             v->extents_total_nodes, v->extents_first_leaf,
             v->extents_last_leaf, v->extents_leaf_records);
         if (result != QBOOT_HFS_OK)
             return result;
+    } else if (described != v->extents_fork.total_blocks) {
+        return QBOOT_HFS_E_UNSUPPORTED;
     }
     return QBOOT_HFS_OK;
 }
