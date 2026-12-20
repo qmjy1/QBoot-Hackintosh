@@ -126,11 +126,12 @@ def main() -> int:
     if edd_probe not in source:
         raise SystemExit("ERROR: Stage 1 EDD probe changed; update the forced-CHS fixture")
     forced_chs_source = source.replace(edd_probe, " jmp no_edd", 1)
-    if " mov cx,2\n mov dl,[boot_drive]" not in forced_chs_source:
+    chs_request = " mov cx,2\n xor dx,dx\n mov dl,[boot_drive]"
+    if chs_request not in forced_chs_source:
         raise SystemExit("ERROR: Stage 1 CHS request changed; update forced-CHS injection")
     forced_chs_source = forced_chs_source.replace(
-        " mov cx,2\n mov dl,[boot_drive]",
-        " mov cx,0xFFFF\n mov dl,[boot_drive]", 1,
+        chs_request,
+        " mov cx,0xFFFF\n xor dx,dx\n mov dl,[boot_drive]", 1,
     )
     forced_chs_asm = ROOT / "build" / "qboot-stage1-force-chs.asm"
     forced_chs_bin = ROOT / "build" / "qboot-stage1-force-chs.bin"
