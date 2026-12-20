@@ -369,13 +369,13 @@ int main(void) {
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_NOT_HFS);
 
     make_test_image();
-    put32(image + 11 * 512 + 98, 12); /* Overlaps the inline boot.efi extent. */
+    put32(image + 11 * 512 + 102, 12); /* Overlaps the inline boot.efi extent. */
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
-    put32(image + 11 * 512 + 98, 15);
-    put32(image + 11 * 512 + 102, 2); /* Runs past the volume's allocation blocks. */
+    put32(image + 11 * 512 + 102, 15);
+    put32(image + 11 * 512 + 106, 2); /* Runs past the volume's allocation blocks. */
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_INVALID);
 
@@ -420,7 +420,7 @@ int main(void) {
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_INVALID);
 
     make_test_image();
-    put32(image + 11 * 512 + 90, 20); /* Redirect only the boot.efi overflow record. */
+    put32(image + 11 * 512 + 94, 20); /* Redirect only the boot.efi overflow record. */
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_E_UNSUPPORTED);
 
