@@ -115,16 +115,26 @@ def make_disk(
     return disk[:33 * SECTOR] if truncate_vbr_read else disk
 
 
-def start_qemu(qemu: str, image: Path, serial: Path, console: Path):
+def start_qemu(
+    qemu: str,
+    image: Path,
+    serial: Path,
+    console: Path,
+    extra_disks: tuple[Path, ...] = (),
+):
     serial.unlink(missing_ok=True)
     console.unlink(missing_ok=True)
     command = [
         qemu, "-machine", "pc,accel=tcg", "-m", "32M",
-        "-drive", f"file={image},format=raw,if=ide",
+        "-drive", f"file={image},format=raw,if=ide,index=0",
+    ]
+    for index, disk in enumerate(extra_disks, start=1):
+        command.extend(["-drive", f"file={disk},format=raw,if=ide,index={index}"])
+    command.extend([
         "-boot", "c", "-display", "none",
         "-serial", f"file:{serial}", "-monitor", "stdio",
         "-no-reboot", "-no-shutdown",
-    ]
+    ])
     print("+", " ".join(command))
     stream = console.open("wb")
     process = subprocess.Popen(
@@ -183,8 +193,8 @@ def main() -> int:
     stage1, stage2, vbr = stage1_path.read_bytes(), stage2_path.read_bytes(), vbr_path.read_bytes()
     if len(stage1) != SECTOR or stage1[510:512] != b"\x55\xAA":
         raise SystemExit("ERROR: invalid MBR Stage 1 image")
-    if len(stage2) > 8 * SECTOR:
-        raise SystemExit("ERROR: Stage 2 exceeds the reserved eight sectors")
+    if len(stage2) > 16 * SECTOR:
+        raise SystemExit("ERROR: Stage 2 exceeds the reserved sixteen sectors")
     if len(vbr) != SECTOR or vbr[510:512] != b"\x55\xAA":
         raise SystemExit("ERROR: invalid test partition VBR")
 
@@ -335,6 +345,86 @@ def main() -> int:
             return 1
         finally:
             stop_qemu(process, stream)
+
+    # Probe a second BIOS hard disk from a test Stage 1 that loads Stage 2
+    # from 0x80 but hands 0x81 to Stage 2 for MBR discovery.
+    stage1_source = (ROOT / "boot/bios/stage1.asm").read_text(encoding="utf-8")
+    launch_block = "launch:\n mov dl,[boot_drive]\n jmp 0:0x8000"
+    if launch_block not in stage1_source:
+        raise SystemExit("ERROR: Stage 1 launch block changed; update the MBR probe fixture")
+    probe_stage1_source = stage1_source.replace(
+        launch_block, "launch:\n mov dl,0x81\n jmp 0:0x8000", 1
+    )
+    probe_asm = build / "chainload-stage1-drive81.asm"
+    probe_bin = build / "chainload-stage1-drive81.bin"
+    probe_asm.write_text(probe_stage1_source, encoding="utf-8")
+    run([nasm, "-f", "bin", str(probe_asm), "-o", str(probe_bin)])
+    probe_stage1 = probe_bin.read_bytes()
+    if len(probe_stage1) != SECTOR or probe_stage1[510:512] != b"\x55\xAA":
+        raise RuntimeError("invalid test Stage 1 drive-override image")
+
+    probe_boot = build / "qboot-mbr-probe-signature.img"
+    probe_serial = build / "qboot-mbr-probe-signature.serial"
+    probe_console = build / "qboot-mbr-probe-signature.qemu.log"
+    invalid_mbr_disk = build / "qboot-mbr-invalid-signature.img"
+    probe_boot.write_bytes(make_disk(probe_stage1, stage2, vbr))
+    invalid_mbr_disk.write_bytes(bytes(64 * SECTOR))
+    process, stream = start_qemu(
+        qemu, probe_boot, probe_serial, probe_console, (invalid_mbr_disk,)
+    )
+    try:
+        output = wait_for(
+            process, probe_serial,
+            "QBOOT_ERROR=QBD-BIOS-MBR-SIGNATURE-0003", 8.0,
+        )
+        required = (
+            "QBOOT_ERROR=QBD-BIOS-MBR-SIGNATURE-0003",
+            "Affected BIOS drive: 0x81",
+            "Expected MBR signature: 0xAA55",
+            "Observed MBR signature: 0x0000",
+        )
+        missing = [marker for marker in required if marker not in output]
+        if missing:
+            raise RuntimeError(f"mbr-invalid-signature: diagnostic incomplete: {missing}")
+        print("PASS: BIOS MBR discovery reports invalid second-disk signature and drive context")
+    except RuntimeError as exc:
+        stream.flush()
+        print(f"FAIL: {exc}")
+        print("===== SERIAL =====")
+        print(read_log(probe_serial)[-4000:] or "<empty>")
+        print("===== QEMU MONITOR/STDERR =====")
+        print(read_log(probe_console)[-4000:] or "<empty>")
+        return 1
+    finally:
+        stop_qemu(process, stream)
+
+    probe_serial = build / "qboot-mbr-probe-no-drive.serial"
+    probe_console = build / "qboot-mbr-probe-no-drive.qemu.log"
+    process, stream = start_qemu(qemu, probe_boot, probe_serial, probe_console)
+    try:
+        output = wait_for(
+            process, probe_serial,
+            "QBOOT_ERROR=QBD-BIOS-MBR-EDD-0001", 8.0,
+        )
+        required = (
+            "QBOOT_ERROR=QBD-BIOS-MBR-EDD-0001",
+            "Affected BIOS drive: 0x81",
+            "BIOS AH status: 0x",
+        )
+        missing = [marker for marker in required if marker not in output]
+        if missing:
+            raise RuntimeError(f"mbr-no-drive: diagnostic incomplete: {missing}")
+        print("PASS: BIOS MBR discovery reports unavailable EDD drive before attempting a read")
+    except RuntimeError as exc:
+        stream.flush()
+        print(f"FAIL: {exc}")
+        print("===== SERIAL =====")
+        print(read_log(probe_serial)[-4000:] or "<empty>")
+        print("===== QEMU MONITOR/STDERR =====")
+        print(read_log(probe_console)[-4000:] or "<empty>")
+        return 1
+    finally:
+        stop_qemu(process, stream)
 
     print("PASS: BIOS Stage 1 loaded Stage 2 from the MBR reserved area")
     print("PASS: EBR read, signature, entry, link and cycle diagnostics were verified")

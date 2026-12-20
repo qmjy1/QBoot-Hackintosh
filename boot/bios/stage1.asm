@@ -34,7 +34,7 @@ chs:
  mov ax,0x0800
  mov es,ax
  xor bx,bx
- mov ax,0x0208
+ mov ax,0x0210
  mov cx,2
  xor dx,dx
  mov dl,[boot_drive]
@@ -116,7 +116,7 @@ loading db 13,10,'QBOOT STAGE1: loading stage2',13,10,0
 error db 13,10,'QBOOT ERROR: cannot load stage2',13,10,0
 dap:
  db 0x10,0
- dw 8
+ dw 16
  dw 0
  dw 0x0800
  dq 1

@@ -268,12 +268,22 @@ scan_disk:
     mov dword [disk_dap+8], 0
     mov dword [disk_dap+12], 0
     mov si, disk_dap
+    mov bx, 0x55AA
+    mov dl, [boot_drive]
+    mov ah, 0x41
+    int 0x13
+    jc .edd_unavailable
+    cmp bx, 0xAA55
+    jne .edd_unavailable
+    test cx, 1
+    jz .edd_unavailable
+    mov si, disk_dap
     mov dl, [boot_drive]
     mov ah, 0x42
     int 0x13
-    jc .done
+    jc .read_error
     cmp word [0x61FE], 0xAA55
-    jne .done
+    jne .bad_signature
 
     mov byte [partition_count], 0
     mov byte [primary_index], 1
@@ -393,7 +403,86 @@ scan_disk:
 .gpt:
     mov si, gpt_unsupported
     call puts
+    mov si, gpt_unsupported_code
+    call puts
+    jmp .done
+.edd_unavailable:
+    mov [mbr_error_status], ah
+    mov byte [mbr_error_reason], 1
+    jmp .report_error
+.read_error:
+    mov [mbr_error_status], ah
+    mov byte [mbr_error_reason], 2
+    jmp .report_error
+.bad_signature:
+    mov ax, [0x61FE]
+    mov [mbr_error_signature], ax
+    mov byte [mbr_error_reason], 3
+.report_error:
+    call report_mbr_error
 .done:
+    ret
+
+report_mbr_error:
+    mov al, [mbr_error_reason]
+    cmp al, 1
+    je .edd
+    cmp al, 2
+    je .read
+    cmp al, 3
+    je .signature
+    ret
+.edd:
+    mov si, mbr_edd_failed
+    call puts
+    mov si, mbr_edd_code
+    call puts
+    call print_mbr_context
+    mov si, bios_ah_text
+    call puts
+    mov al, [mbr_error_status]
+    call print_hex8
+    mov si, newline
+    call puts
+    ret
+.read:
+    mov si, mbr_read_failed
+    call puts
+    mov si, mbr_read_code
+    call puts
+    call print_mbr_context
+    mov si, bios_ah_text
+    call puts
+    mov al, [mbr_error_status]
+    call print_hex8
+    mov si, newline
+    call puts
+    ret
+.signature:
+    mov si, mbr_signature_failed
+    call puts
+    mov si, mbr_signature_code
+    call puts
+    call print_mbr_context
+    mov si, expected_mbr_signature
+    call puts
+    mov ax, 0xAA55
+    call print_hex16
+    mov si, observed_mbr_signature
+    call puts
+    mov ax, [mbr_error_signature]
+    call print_hex16
+    mov si, newline
+    call puts
+    ret
+
+print_mbr_context:
+    mov si, chainload_drive_text
+    call puts
+    mov al, [boot_drive]
+    call print_hex8
+    mov si, newline
+    call puts
     ret
 
 ; EBR entry 0 is relative to the current EBR; entry 1 is relative to the
@@ -805,6 +894,9 @@ boot_drive db 0
 selected_menu_index db 0
 selected_partition_number db 0
 bios_error_status db 0
+mbr_error_reason db 0
+mbr_error_status db 0
+mbr_error_signature dw 0
 ebr_error_reason db 0
 ebr_error_status db 0
 ebr_error_signature dw 0
@@ -854,7 +946,16 @@ cpu_long db 'CPU feature: long mode',13,10,0
 memory_e820 db 'E820 entries: 0x',0
 memory_int12 db 'INT12 conventional memory KB: 0x',0
 kb_text db ' KB',13,10,0
-gpt_unsupported db 'GPT partitioning detected; BIOS MBR chainload is not used.',13,10,0
+gpt_unsupported db 'GPT partitioning detected; use UEFI boot for this disk.',13,10,0
+gpt_unsupported_code db 'QBOOT_ERROR=QBD-BIOS-GPT-UNSUPPORTED-0004',13,10,0
+mbr_edd_failed db 13,10,'QBOOT: BIOS EDD is unavailable for this drive.',13,10,0
+mbr_edd_code db 'QBOOT_ERROR=QBD-BIOS-MBR-EDD-0001',13,10,0
+mbr_read_failed db 13,10,'QBOOT: BIOS could not read the MBR.',13,10,0
+mbr_read_code db 'QBOOT_ERROR=QBD-BIOS-MBR-READ-0002',13,10,0
+mbr_signature_failed db 13,10,'QBOOT: MBR was read, but its signature is invalid.',13,10,0
+mbr_signature_code db 'QBOOT_ERROR=QBD-BIOS-MBR-SIGNATURE-0003',13,10,0
+expected_mbr_signature db 13,10,'Expected MBR signature: 0x',0
+observed_mbr_signature db 13,10,'Observed MBR signature: 0x',0
 mbr_found db 'Disk label: MBR',13,10,0
 partition_count_text db 'MBR partitions available: 0x',0
 menu_entry_text db 'Menu entry 0x',0

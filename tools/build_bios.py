@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SECTOR_SIZE = 512
-STAGE2_SECTORS = 8
+STAGE2_SECTORS = 16
 STAGE2_BYTES = SECTOR_SIZE * STAGE2_SECTORS
 FLOPPY_SIZE = 1474560
 

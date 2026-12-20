@@ -43,6 +43,17 @@ Cover at least:
 
 If QBoot loses control after handoff and cannot observe the OS failure, it must say: "QBoot handed off control; the subsequent failure was not observable by QBoot." Do not claim a root cause without OS evidence or a captured log.
 
+## Implemented BIOS MBR discovery diagnostics
+
+The BIOS Stage 2 MBR probe distinguishes:
+
+- `QBD-BIOS-MBR-EDD-0001`: INT 13h Extensions are unavailable for the selected BIOS drive; the BIOS status byte is shown.
+- `QBD-BIOS-MBR-READ-0002`: EDD is present, but the sector-zero read failed; the raw BIOS `AH` status is shown.
+- `QBD-BIOS-MBR-SIGNATURE-0003`: sector zero was read, but the final signature word is not `0xAA55`; expected and observed words are shown.
+- `QBD-BIOS-GPT-UNSUPPORTED-0004`: a protective GPT entry was found; the BIOS MBR path does not parse GPT and directs the user to UEFI.
+
+Each error identifies the BIOS drive. A failed probe stops partition discovery without fabricating entries or transferring control.
+
 ## Implemented BIOS EBR discovery diagnostics
 
 The BIOS Stage 2 EBR scanner reports why logical-partition discovery stopped. Each diagnostic identifies the BIOS drive and the affected EBR LBA:
