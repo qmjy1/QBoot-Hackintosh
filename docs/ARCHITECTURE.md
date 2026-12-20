@@ -9,7 +9,7 @@ QBoot-Hackintosh is a boot manager. It discovers boot choices, presents selectio
 ### Legacy BIOS
 
 - BIOS loads the first sector at physical address 0x7C00 and supplies the boot drive in DL.
-- Stage 1 stays within the original 8086 instruction set, initializes a real-mode stack, saves DL, and loads eight sectors beginning at LBA 1 to physical address 0x8000.
+- Stage 1 stays within the original 8086 instruction set, initializes a real-mode stack, saves DL, and loads sixteen sectors beginning at LBA 1 to physical address 0x8000.
 - INT 13h Extensions (EDD) is preferred. CHS fallback is limited to floppy-class drives; hard disks without EDD fail closed rather than using guessed geometry.
 - Stage 2 stays in real mode. A FLAGS-based guard precedes 386-specific instructions. CPUID executes only after checking EFLAGS.ID.
 - Stage 2 records up to 32 E820 entries at 0x5000, with INT 12h as the early-BIOS fallback. On 386+ EDD hard disks it reads the MBR, enumerates up to four menu entries across primary and EBR logical partitions, skips extended containers, and offers numbered chainload choices. EBR traversal is bounded to 32 distinct records and checks cycle/container bounds.

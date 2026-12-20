@@ -32,7 +32,6 @@ def main() -> int:
         return 2
 
     required = (
-        b"QBOOT STAGE1: loading stage2",
         b"QBOOT STAGE2",
         b"BOOT MANAGER",
         b"1-4: chainload listed primary/logical MBR partition",
@@ -80,7 +79,7 @@ def main() -> int:
         print(f"PASS: firmware memory discovery (cpu={cpu or 'default'})")
 
 
-    /* Stage 1 itself must identify a failed Stage 2 read on an EDD hard disk. */
+    # Stage 1 itself must identify a failed Stage 2 read on an EDD hard disk.
     truncated_image = ROOT / "build" / "qboot-stage1-truncated.img"
     truncated_image.write_bytes(image.read_bytes()[:512])
     truncated_command = [
@@ -100,7 +99,7 @@ def main() -> int:
     if isinstance(truncated_output, str):
         truncated_output = truncated_output.encode("utf-8", errors="replace")
     required_stage1 = (
-        b"QBOOT_ERROR=QBD-BIOS-STAGE1-EDD-READ-0002",
+        b"QBOOT_ERROR=QBD-BIOS-S1-EDD-READ-0002",
         b"BIOS DL=0x80",
         b"BIOS AH=0x",
     )

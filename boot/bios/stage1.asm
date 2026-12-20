@@ -9,12 +9,6 @@ start:
  mov sp,0x7C00
  sti
  mov [boot_drive],dl
- mov ax,3
- int 0x10
- call serial_init
- mov si,loading
- call puts
- mov dl,[boot_drive]
  mov bx,0x55AA
  mov ah,0x41
  int 0x13
@@ -34,10 +28,10 @@ start:
  jmp chs
 no_edd:
  cmp byte [boot_drive],0x80
- jae edd_unavailable_error
+ jae edd_unavailable
 chs:
  cmp byte [boot_drive],0x80
- jae edd_unavailable_error
+ jae edd_unavailable
  mov ax,0x0800
  mov es,ax
  xor bx,bx
@@ -51,46 +45,43 @@ launch:
  mov dl,[boot_drive]
  jmp 0:0x8000
 
-edd_unavailable_error:
+edd_unavailable:
  mov si,error_edd
- call puts
- call report_drive
- jmp stop
+ mov byte [status_valid],0
+ jmp report
 edd_read_error:
  mov si,error_edd_read
- call puts
- call report_drive
- call report_status
- jmp stop
+ mov byte [status_valid],1
+ jmp report
 chs_read_error:
  mov [bios_status],ah
  mov si,error_chs
+ mov byte [status_valid],1
+report:
+ call serial_init
+ push si
+ mov si,error_prefix
  call puts
- call report_drive
- call report_status
-stop:
+ pop si
+ call puts
+ mov si,drive_text
+ call puts
+ mov al,[boot_drive]
+ call print_hex8
+ cmp byte [status_valid],0
+ je .done
+ mov si,ah_text
+ call puts
+ mov al,[bios_status]
+ call print_hex8
+.done:
+ mov si,newline
+ call puts
  int 0x18
 .halt:
  cli
  hlt
  jmp .halt
-
-report_drive:
- mov si,drive_text
- call puts
- mov al,[boot_drive]
- call print_hex8
- mov si,newline
- call puts
- ret
-report_status:
- mov si,bios_ah_text
- call puts
- mov al,[bios_status]
- call print_hex8
- mov si,newline
- call puts
- ret
 
 puts:
  lodsb
@@ -124,9 +115,6 @@ serial_init:
  mov dx,0x3FB
  mov al,3
  out dx,al
- mov dx,0x3FA
- mov al,0xC7
- out dx,al
  mov dx,0x3FC
  mov al,0x0B
  out dx,al
@@ -157,7 +145,6 @@ serial_putc:
 
 print_hex8:
  mov [hex_byte],al
- mov al,[hex_byte]
  mov cl,4
  shr al,cl
  call hex_nibble
@@ -183,13 +170,14 @@ hex_nibble:
 
 boot_drive db 0
 bios_status db 0
+status_valid db 0
 hex_byte db 0
-loading db 13,10,'QBOOT STAGE1: loading stage2',13,10,0
-error_edd db 13,10,'QBOOT_ERROR=QBD-BIOS-STAGE1-EDD-0001',13,10,0
-error_edd_read db 13,10,'QBOOT_ERROR=QBD-BIOS-STAGE1-EDD-READ-0002',13,10,0
-error_chs db 13,10,'QBOOT_ERROR=QBD-BIOS-STAGE1-CHS-READ-0003',13,10,0
-drive_text db 'BIOS DL=0x',0
-bios_ah_text db 'BIOS AH=0x',0
+error_prefix db 13,10,'QBOOT_ERROR=QBD-BIOS-S1-',0
+error_edd db 'EDD-0001',13,10,0
+error_edd_read db 'EDD-READ-0002',13,10,0
+error_chs db 'CHS-READ-0003',13,10,0
+drive_text db ' BIOS DL=0x',0
+ah_text db ' BIOS AH=0x',0
 newline db 13,10,0
 dap:
  db 0x10,0
