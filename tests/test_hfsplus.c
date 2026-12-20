@@ -164,7 +164,7 @@ static void make_test_image(void) {
         size_t pos = 14u;
         uint16_t starts[2];
         starts[0] = (uint16_t)pos;
-        pos = add_extents_record(extents_leaf, pos, 3, 2, 14, 1);
+        pos = add_extents_record(extents_leaf, pos, 3, 2, 7, 1) /* avoid alternate header block 14 */;
         starts[1] = (uint16_t)pos;
         pos = add_extents_record(extents_leaf, pos, 19, 1, 13, 1);
         put16(extents_leaf + 510, starts[0]);
@@ -287,7 +287,7 @@ int main(void) {
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_OK);
     assert(volume.allocation_block_size == 512);
     assert(volume.extents_fork.extent_count == 2);
-    assert(volume.extents_fork.extents[1].start_block == 14);
+    assert(volume.extents_fork.extents[1].start_block == 7);
     assert(volume.catalog_node_size == 512);
     assert(qboot_hfsplus_find_macos_boot_efi(&volume, &file) == QBOOT_HFS_OK);
     assert(file.file_id == 19 && file.data_fork.extent_count == 2);
