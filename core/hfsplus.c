@@ -1,4 +1,5 @@
 #include "hfsplus.h"
+#include "hfsplus_unicode.h"
 
 #include <string.h>
 
@@ -710,30 +711,6 @@ int qboot_hfsplus_open(qboot_hfsplus_volume *v,
     return QBOOT_HFS_OK;
 }
 
-static int name_matches_ascii(const qboot_hfsplus_volume *v,
-                              const uint8_t *key, uint16_t key_length,
-                              const char *name) {
-    uint16_t units;
-    size_t i, length = strlen(name);
-    if (key_length < 6u)
-        return 0;
-    units = be16(key + 6);
-    if (units != length || key_length != (uint16_t)(6u + units * 2u))
-        return 0;
-    for (i = 0; i < length; ++i) {
-        uint16_t ch = be16(key + 8u + i * 2u);
-        unsigned char expected = (unsigned char)name[i];
-        if (!v->catalog_case_sensitive) {
-            if (ch >= 'A' && ch <= 'Z') ch = (uint16_t)(ch + ('a' - 'A'));
-            if (expected >= 'A' && expected <= 'Z')
-                expected = (unsigned char)(expected + ('a' - 'A'));
-        }
-        if (ch != expected)
-            return 0;
-    }
-    return 1;
-}
-
 static int find_child(const qboot_hfsplus_volume *v, uint32_t parent_id,
                       const char *name, int want_folder, uint32_t *child_id,
                       qboot_hfsplus_fork *data_fork) {
@@ -763,6 +740,7 @@ static int find_child(const qboot_hfsplus_volume *v, uint32_t parent_id,
             uint16_t start = be16(node + start_pos);
             uint16_t end = be16(node + end_pos);
             uint16_t key_length;
+            uint16_t name_units;
             uint32_t record_parent;
             size_t data_offset;
             uint16_t record_type;
@@ -776,11 +754,21 @@ static int find_child(const qboot_hfsplus_volume *v, uint32_t parent_id,
             if (key_length < 6u || key_length > 516u ||
                 (size_t)start + 2u + key_length > end)
                 return QBOOT_HFS_E_INVALID;
+            name_units = be16(node + start + 6u);
+            if (name_units > QBOOT_HFSPLUS_MAX_NAME_UNITS ||
+                key_length != (uint16_t)(6u + name_units * 2u))
+                return QBOOT_HFS_E_INVALID;
 
             record_parent = be32(node + start + 2u);
-            if (record_parent != parent_id ||
-                !name_matches_ascii(v, node + start, key_length, name))
+            if (record_parent != parent_id)
                 continue;
+            result = qboot_hfsplus_name_equal_utf8(
+                node + start + 8u, name_units, name,
+                v->catalog_case_sensitive);
+            if (result == QBOOT_HFS_E_NOT_FOUND)
+                continue;
+            if (result != QBOOT_HFS_OK)
+                return result;
 
             data_offset = (size_t)start + 2u + key_length;
             if (data_offset + 2u > end)

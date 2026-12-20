@@ -1,4 +1,5 @@
 #include "../core/hfsplus.h"
+#include "../core/hfsplus_unicode.h"
 
 #include <assert.h>
 #include <stdint.h>
@@ -198,6 +199,51 @@ static void test_hfsplus_mutation_sweep(void) {
     puts("PASS: 1024 deterministic HFS+ metadata mutations completed under ASan/UBSan");
 }
 
+
+static void assert_unicode_name(const uint16_t *stored, size_t units,
+                                const char *query, int case_sensitive,
+                                int expected) {
+    uint8_t encoded[QBOOT_HFSPLUS_MAX_NAME_UNITS * 2u];
+    size_t i;
+    for (i = 0; i < units; ++i) {
+        encoded[i * 2u] = (uint8_t)(stored[i] >> 8);
+        encoded[i * 2u + 1u] = (uint8_t)stored[i];
+    }
+    assert(qboot_hfsplus_name_equal_utf8(encoded, units, query, case_sensitive) == expected);
+}
+
+static void test_hfsplus_unicode_names(void) {
+    static const uint16_t eacute[] = { 0x0065, 0x0301 };
+    static const uint16_t aring[] = { 0x0041, 0x030A };
+    static const uint16_t japanese_ga[] = { 0x304B, 0x3099 };
+    static const uint16_t hangul_ga[] = { 0x1100, 0x1161 };
+    static const uint16_t marks[] = { 0x0061, 0x0300, 0x0315 };
+    static const uint16_t plain_a[] = { 0x0061 };
+    static const uint16_t a_zwj[] = { 0x0061, 0x200D };
+    static const uint16_t circled_one[] = { 0x2460 };
+    static const uint16_t emoji[] = { 0xD83D, 0xDE00 };
+    static const uint16_t composed_invalid[] = { 0x00E9 };
+    char long_name[257];
+    memset(long_name, 'a', sizeof(long_name) - 1u);
+    long_name[sizeof(long_name) - 1u] = 0;
+    assert_unicode_name(eacute, 2, "\xC3\x89", 0, QBOOT_HFS_OK);
+    assert_unicode_name(eacute, 2, "\xC3\xA9", 1, QBOOT_HFS_OK);
+    assert_unicode_name(eacute, 2, "\xC3\x89", 1, QBOOT_HFS_E_NOT_FOUND);
+    assert_unicode_name(aring, 2, "\xC3\x85", 0, QBOOT_HFS_OK);
+    assert_unicode_name(japanese_ga, 2, "\xE3\x81\x8C", 1, QBOOT_HFS_OK);
+    assert_unicode_name(hangul_ga, 2, "\xEA\xB0\x80", 1, QBOOT_HFS_OK);
+    assert_unicode_name(marks, 3, "a\xCC\x95\xCC\x80", 1, QBOOT_HFS_OK);
+    assert_unicode_name(plain_a, 1, "a\xE2\x80\x8D", 0, QBOOT_HFS_OK);
+    assert_unicode_name(plain_a, 1, "a\xE2\x80\x8D", 1, QBOOT_HFS_E_NOT_FOUND);
+    assert_unicode_name(a_zwj, 2, "a\xE2\x80\x8D", 0, QBOOT_HFS_OK);
+    assert_unicode_name(circled_one, 1, "\xE2\x91\xA0", 1, QBOOT_HFS_OK);
+    assert_unicode_name(circled_one, 1, "(1)", 0, QBOOT_HFS_E_NOT_FOUND);
+    assert_unicode_name(emoji, 2, "\xF0\x9F\x98\x80", 1, QBOOT_HFS_OK);
+    assert_unicode_name(composed_invalid, 1, "\xC3\xA9", 0, QBOOT_HFS_E_INVALID);
+    assert_unicode_name(plain_a, 1, "\xF0" "(" "\x8C" "(", 0, QBOOT_HFS_E_INVALID);
+    assert_unicode_name(plain_a, 1, long_name, 0, QBOOT_HFS_E_INVALID);
+}
+
 int main(void) {
     qboot_hfsplus_volume volume;
     qboot_hfsplus_file file;
@@ -362,6 +408,8 @@ int main(void) {
     put32(image + 1024 + 12, 16); /* journal info block outside the volume */
     assert(qboot_hfsplus_open(&volume, image_read, 0, 0, INNER_HFS_SIZE) == QBOOT_HFS_E_INVALID);
 
+    test_hfsplus_unicode_names();
+    puts("PASS: HFS+ Unicode 3.2 decomposition and TN1150 comparison");
     puts("PASS: HFS+ case-folded ASCII catalog lookup");
     puts("PASS: HFSX binary case-sensitive catalog lookup");
     puts("PASS: HFS wrapper MDB discovery and bounded embedded HFS+ volume offsets");

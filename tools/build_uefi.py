@@ -30,6 +30,7 @@ def main() -> int:
     sources = (
         (SOURCE, "main.obj"),
         (ROOT / "core" / "hfsplus.c", "hfsplus.obj"),
+        (ROOT / "core" / "hfsplus_unicode.c", "hfsplus_unicode.obj"),
         (ROOT / "core" / "partition.c", "partition.obj"),
         (ROOT / "core" / "memory.c", "memory.obj"),
         (ROOT / "core" / "pe.c", "pe.obj"),

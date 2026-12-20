@@ -19,6 +19,9 @@ REQUIRED = (
     "boot/uefi/main.c",
     "core/hfsplus.h",
     "core/hfsplus.c",
+    "core/hfsplus_unicode.h",
+    "core/hfsplus_unicode.c",
+    "core/hfsplus_unicode_tables.h",
     "core/memory.c",
     "core/partition.h",
     "core/partition.c",
@@ -36,6 +39,10 @@ REQUIRED = (
     "tools/test_uefi_qemu.py",
     "tools/test_uefi_ia32_qemu.py",
     "tools/test_core.py",
+    "tools/gen_hfsplus_unicode.py",
+    "data/hfsplus/UnicodeData-3.2.0.trimmed.txt",
+    "data/hfsplus/tn1150_lower_case.txt",
+    "docs/HFSPLUS-UNICODE.md",
 )
 missing = [name for name in REQUIRED if not (ROOT / name).is_file()]
 if missing:

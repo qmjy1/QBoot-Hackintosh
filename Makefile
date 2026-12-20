@@ -17,6 +17,7 @@ help:
 
 check:
 	@python3 tools/check_scaffold.py
+	@python3 tools/gen_hfsplus_unicode.py --check
 
 bios-image:
 	@python3 tools/build_bios.py
