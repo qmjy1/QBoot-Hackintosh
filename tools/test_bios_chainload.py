@@ -46,14 +46,29 @@ def make_disk(
     ext = 446
     disk[ext + 4] = 0x0F
     disk[ext + 8:ext + 12] = (16).to_bytes(4, "little")
-    disk[ext + 12:ext + 16] = (96).to_bytes(4, "little")
+    ext_size = 600 if link_mode == "depth_limit" else 96
+    disk[ext + 12:ext + 16] = ext_size.to_bytes(4, "little")
 
     primary = 446 + 16
     disk[primary] = 0x80
     disk[primary + 4] = 0x83
-    disk[primary + 8:primary + 12] = (256).to_bytes(4, "little")
+    primary_start = 2048 if link_mode == "depth_limit" else 256
+    disk[primary + 8:primary + 12] = primary_start.to_bytes(4, "little")
     disk[primary + 12:primary + 16] = (1024).to_bytes(4, "little")
     disk[510:512] = b"\x55\xAA"
+
+    if link_mode == "depth_limit":
+        # Keep all data entries empty so the four-entry menu cap does not
+        # mask the independent 32-record EBR traversal limit.
+        for index in range(32):
+            lba = 16 + index * 16
+            entry = lba * SECTOR + 446
+            link = entry + 16
+            disk[link + 4] = 0x0F
+            disk[link + 8:link + 12] = (16 * (index + 1)).to_bytes(4, "little")
+            disk[link + 12:link + 16] = (80).to_bytes(4, "little")
+            disk[lba * SECTOR + 510:lba * SECTOR + 512] = b"\x55\xAA"
+        return disk
 
     ebr1_lba = 16
     ebr1 = ebr1_lba * SECTOR + 446
@@ -202,6 +217,7 @@ def main() -> int:
         ("valid-two-ebr", "valid", False, False, False, False, False),
         ("ebr-cycle", "cycle", False, False, False, False, False),
         ("ebr-out-of-bounds", "out_of_bounds", False, False, False, False, False),
+        ("ebr-depth-limit", "depth_limit", False, False, False, False, False),
         ("bad-second-ebr-signature", "valid", False, True, False, False, False),
         ("invalid-ebr-entry", "valid", False, False, True, False, False),
         ("ebr-read-failure", "valid", False, False, False, True, False),
@@ -235,7 +251,7 @@ def main() -> int:
 
             elif name in (
                 "ebr-cycle", "ebr-out-of-bounds", "bad-second-ebr-signature",
-                "invalid-ebr-entry", "ebr-read-failure",
+                "invalid-ebr-entry", "ebr-read-failure", "ebr-depth-limit",
             ):
                 output = wait_for(process, serial, "BOOT MANAGER", 8.0)
                 output = read_log(serial)
@@ -266,6 +282,12 @@ def main() -> int:
                     required = (
                         "QBOOT_ERROR=QBD-BIOS-EBR-ENTRY-0005",
                         "Affected EBR LBA: 0x00000010",
+                    )
+                    forbidden = ("MBR partition 0x05", "MBR partition 0x06")
+                elif name == "ebr-depth-limit":
+                    required = (
+                        "QBOOT_ERROR=QBD-BIOS-EBR-LIMIT-0006",
+                        "Affected EBR LBA: 0x00000210",
                     )
                     forbidden = ("MBR partition 0x05", "MBR partition 0x06")
                 else:

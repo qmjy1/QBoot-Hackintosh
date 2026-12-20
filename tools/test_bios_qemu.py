@@ -113,6 +113,41 @@ def main() -> int:
         return 1
     print("PASS: BIOS Stage 1 reports EDD Stage 2 read failure, BIOS drive and raw AH status")
 
+
+    # A one-sector floppy forces the Stage 1 CHS fallback to fail.
+    truncated_floppy = ROOT / "build" / "qboot-stage1-chs-truncated.img"
+    truncated_floppy.write_bytes(image.read_bytes()[:512])
+    chs_command = [
+        qemu, "-machine", "pc,accel=tcg", "-m", "32M",
+        "-drive", f"file={truncated_floppy},format=raw,if=floppy",
+        "-boot", "a", "-display", "none", "-serial", "stdio",
+        "-monitor", "none", "-no-reboot", "-no-shutdown",
+    ]
+    try:
+        chs_result = subprocess.run(
+            chs_command, cwd=ROOT, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, timeout=args.timeout, check=False,
+        )
+        chs_output = chs_result.stdout or b""
+    except subprocess.TimeoutExpired as exc:
+        chs_output = exc.stdout or b""
+    if isinstance(chs_output, str):
+        chs_output = chs_output.encode("utf-8", errors="replace")
+    required_chs = (
+        b"QBOOT_ERROR=QBD-BIOS-S1-CHS-READ-0003",
+        b"BIOS DL=0x00",
+        b"BIOS AH=0x",
+    )
+    missing_chs = [value.decode("ascii") for value in required_chs
+                   if value not in chs_output]
+    chs_status = re.search(rb"BIOS AH=0x([0-9A-F]{2})", chs_output)
+    if missing_chs or not chs_status or int(chs_status.group(1), 16) == 0:
+        print("FAIL: BIOS Stage 1 did not report the truncated floppy CHS read accurately")
+        print("Missing markers: " + ", ".join(missing_chs))
+        print(chs_output.decode("utf-8", errors="replace")[-3000:])
+        return 1
+    print("PASS: BIOS Stage 1 reports floppy CHS read failure, BIOS drive and raw AH status")
+
     print("PASS: guarded legacy CPU path exercised with QEMU 486 model")
     return 0
 

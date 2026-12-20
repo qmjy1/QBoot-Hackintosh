@@ -73,7 +73,7 @@ The BIOS Stage 2 EBR scanner reports why logical-partition discovery stopped. Ea
 - `QBD-BIOS-EBR-CYCLE-0003`: a previously visited EBR was encountered again.
 - `QBD-BIOS-EBR-LINK-0004`: a link entry is malformed or points outside its extended partition; the computed target LBA is shown when available.
 - `QBD-BIOS-EBR-ENTRY-0005`: the logical partition entry has an unsupported type, invalid status or out-of-container bounds.
-- `QBD-BIOS-EBR-LIMIT-0006`: traversal reached its 32-record safety limit.
+- `QBD-BIOS-EBR-LIMIT-0006`: traversal reached its 32-record safety limit. QEMU verifies a chain of 32 empty-data EBRs whose valid in-container 33rd target is reported, then left unread.
 - `QBW-BIOS-EBR-MENU-CAPACITY-0001`: the BIOS menu reached its four-entry limit; later logical partitions were not scanned.
 
 Previously discovered valid partitions remain available when a later EBR fails. The scanner stops at the malformed or inaccessible record and does not invent entries beyond it.
