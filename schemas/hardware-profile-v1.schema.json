@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QBoot hardware profile index v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "profiles"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "profiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "profile_version",
+          "match",
+          "components"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{1,127}$"
+          },
+          "profile_version": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+          },
+          "fallback": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "match": {
+            "type": "object",
+            "properties": {
+              "system": {
+                "type": "object",
+                "properties": {
+                  "manufacturer": {
+                    "type": "string"
+                  },
+                  "product_name": {
+                    "type": "string"
+                  },
+                  "sku": {
+                    "type": "string"
+                  }
+                }
+              },
+              "baseboard": {
+                "type": "object",
+                "properties": {
+                  "manufacturer": {
+                    "type": "string"
+                  },
+                  "product_name": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  }
+                }
+              },
+              "firmware": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "bios",
+                      "uefi"
+                    ]
+                  },
+                  "architecture": {
+                    "enum": [
+                      "ia32",
+                      "x86_64"
+                    ]
+                  }
+                }
+              },
+              "cpu": {
+                "type": "object",
+                "properties": {
+                  "vendor": {
+                    "type": "string"
+                  },
+                  "family": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "model": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "stepping": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              "pci_devices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "vendor_id",
+                    "device_id"
+                  ],
+                  "properties": {
+                    "vendor_id": {
+                      "type": "string",
+                      "pattern": "^[0-9A-Fa-f]{4}$"
+                    },
+                    "device_id": {
+                      "type": "string",
+                      "pattern": "^[0-9A-Fa-f]{4}$"
+                    },
+                    "subsystem_vendor_id": {
+                      "type": "string",
+                      "pattern": "^[0-9A-Fa-f]{4}$"
+                    },
+                    "subsystem_device_id": {
+                      "type": "string",
+                      "pattern": "^[0-9A-Fa-f]{4}$"
+                    }
+                  }
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/componentRef"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "componentRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{1,127}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+        }
+      }
+    }
+  }
+}
