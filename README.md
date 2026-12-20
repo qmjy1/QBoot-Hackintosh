@@ -10,7 +10,7 @@ QBoot is a boot manager, not an operating system, desktop, PE environment or dis
 
 ### Legacy BIOS
 - Stage 1 is a 512-byte boot sector and uses the original 8086 instruction set.
-- Stage 1 loads sixteen reserved sectors (up to 8 KiB) to physical address 0x8000 using INT 13h Extensions (EDD); floppy-class BIOS systems can use a same-track CHS fallback. EDD-unavailable, EDD-read and CHS-read failures have stable error IDs; failed reads show the BIOS drive and raw AH status.
+- Stage 1 loads sixteen reserved sectors (up to 8 KiB) to physical address 0x8000 using INT 13h Extensions (EDD); floppy-class BIOS systems can use a same-track CHS fallback. EDD-unavailable (`QBD-BIOS-S1-EDD-0001`), EDD-read (`QBD-BIOS-S1-EDD-READ-0002`) and CHS-read (`QBD-BIOS-S1-CHS-READ-0003`) failures have stable error IDs; failed reads show the BIOS drive and raw AH status.
 - Stage 2 performs guarded 386/CPUID capability checks, reports long-mode support, and collects up to 32 E820 entries with an INT 12h fallback.
 - On 386+ EDD hard-disk boots it enumerates up to four MBR boot entries, including primary partitions and logical partitions reached through a bounded EBR chain. Extended containers are never offered as boot targets. A selected partition's first sector is read to 0x7C00, checked for the 0x55AA signature, and chainloaded.
 - The BIOS path is deliberately MBR-only: Stage 2 occupies LBA 1-16, which overlaps a GPT primary header/table area. Use UEFI for GPT disks. EBR traversal is limited to 32 records, checks loops and container bounds, and is covered by a two-logical-partition QEMU chainload test.

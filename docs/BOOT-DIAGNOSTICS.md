@@ -45,10 +45,10 @@ If QBoot loses control after handoff and cannot observe the OS failure, it must 
 
 ## Implemented BIOS Stage 1 load diagnostics
 
-Stage 1 now distinguishes failures before control reaches Stage 2:
+Stage 1 now distinguishes failures before control reaches Stage 2. The stable codes are emitted with the common prefix `QBOOT_ERROR=`:
 
 - `QBD-BIOS-S1-EDD-0001`: EDD is unavailable or its capability signature/features are invalid on a hard-disk boot. The BIOS drive number is reported.
-- `QBD-BIOS-S1-EDD-READ-0002`: EDD exists, but its multi-sector Stage 2 read failed. The BIOS drive and raw `AH` status are reported.
+- `QBD-BIOS-S1-EDD-READ-0002`: EDD exists, but its multi-sector Stage 2 read failed. The BIOS drive and raw `AH` status are reported. CI exercises this with a truncated raw hard-disk image.
 - `QBD-BIOS-S1-CHS-READ-0003`: the floppy CHS fallback failed. The BIOS drive and raw `AH` status are reported.
 
 A successful floppy CHS fallback remains a supported path; an unsuccessful fallback reports the CHS error rather than the earlier EDD attempt. Stage 1 still preserves the MBR partition-table region and uses only 8086-compatible instructions.
