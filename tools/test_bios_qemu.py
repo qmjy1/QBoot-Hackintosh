@@ -118,13 +118,20 @@ def main() -> int:
     print("PASS: BIOS Stage 1 reports EDD Stage 2 read failure, BIOS drive and raw AH status")
 
 
-    # Build a test-only Stage 1 variant that skips EDD detection. This makes
-    # the CHS fallback deterministic even on firmware exposing floppy EDD.
+    # Build a test-only Stage 1 variant that skips EDD detection and uses an
+    # impossible CHS address. This deterministically exercises the CHS error
+    # report without depending on virtual floppy geometry or media truncation.
     source = (ROOT / "boot/bios/stage1.asm").read_text(encoding="utf-8")
     edd_probe = " mov bx,0x55AA\n mov ah,0x41\n int 0x13\n jc no_edd"
     if edd_probe not in source:
         raise SystemExit("ERROR: Stage 1 EDD probe changed; update the forced-CHS fixture")
     forced_chs_source = source.replace(edd_probe, " jmp no_edd", 1)
+    if " mov cx,2\n mov dl,[boot_drive]" not in forced_chs_source:
+        raise SystemExit("ERROR: Stage 1 CHS request changed; update forced-CHS injection")
+    forced_chs_source = forced_chs_source.replace(
+        " mov cx,2\n mov dl,[boot_drive]",
+        " mov cx,0xFFFF\n mov dl,[boot_drive]", 1,
+    )
     forced_chs_asm = ROOT / "build" / "qboot-stage1-force-chs.asm"
     forced_chs_bin = ROOT / "build" / "qboot-stage1-force-chs.bin"
     forced_chs_asm.write_text(forced_chs_source, encoding="utf-8")
@@ -136,15 +143,15 @@ def main() -> int:
     if len(forced_chs_stage1) != 512 or forced_chs_stage1[510:512] != b"\x55\xAA":
         raise SystemExit("ERROR: forced-CHS Stage 1 is not a valid 512-byte boot sector")
 
-    # A 720 KiB floppy has nine sectors per track; the Stage 1 request for
-    # sixteen sectors from sector 2 crosses that track and must fail via CHS.
-    truncated_floppy = ROOT / "build" / "qboot-stage1-chs-truncated.img"
-    chs_floppy = bytearray(720 * 1024)
-    chs_floppy[:512] = forced_chs_stage1
-    truncated_floppy.write_bytes(chs_floppy)
+    # Keep the standard 1.44 MiB floppy geometry; the test-only CHS address
+    # (cylinder 1023, sector 63) is outside that geometry and must be rejected.
+    forced_chs_floppy = ROOT / "build" / "qboot-stage1-chs-invalid-address.img"
+    floppy_image = bytearray(image.read_bytes())
+    floppy_image[:512] = forced_chs_stage1
+    forced_chs_floppy.write_bytes(floppy_image)
     chs_command = [
         qemu, "-machine", "pc,accel=tcg", "-m", "32M",
-        "-drive", f"file={truncated_floppy},format=raw,if=floppy",
+        "-drive", f"file={forced_chs_floppy},format=raw,if=floppy",
         "-boot", "a", "-display", "none", "-serial", "stdio",
         "-monitor", "none", "-no-reboot", "-no-shutdown",
     ]
@@ -171,7 +178,7 @@ def main() -> int:
         print("Missing markers: " + ", ".join(missing_chs))
         print(chs_output.decode("utf-8", errors="replace")[-3000:])
         return 1
-    print("PASS: BIOS Stage 1 reports forced floppy CHS read failure and raw AH status")
+    print("PASS: BIOS Stage 1 reports forced invalid-CHS read failure and raw AH status")
 
     print("PASS: guarded legacy CPU path exercised with QEMU 486 model")
     return 0
